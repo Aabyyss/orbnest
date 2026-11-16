@@ -135,34 +135,123 @@ with st.sidebar:
     st.markdown("<div class='sidebar-section-title'>INTELLIGENCE & SETTINGS</div>", unsafe_allow_html=True)
 
     # System & AI Configuration Drawer
-    with st.expander("⚙️ AI Model & API Key", expanded=False):
-        current_key = os.getenv("OPENAI_API_KEY", OPENAI_API_KEY).strip()
-        has_key = bool(current_key and current_key != "your_openai_api_key_here")
+    with st.expander("⚙️ AI Intelligence Engine", expanded=False):
+        current_provider = os.getenv("AI_PROVIDER", "Built-in Offline Intelligence").strip()
+        provider_options = [
+            "🟢 Built-in Offline Intelligence (100% Free, Zero Setup)",
+            "⚡ Groq Cloud (Free Ultra-Fast Llama-3.3 70B)",
+            "🌐 OpenRouter (Free Open-Source LLMs)",
+            "💻 Ollama Local (100% Free Local Offline LLM)",
+            "🔑 OpenAI (Paid API Key: GPT-4o / GPT-4o-mini)",
+        ]
 
-        if has_key:
-            st.success("🟢 OpenAI API: Connected")
-        else:
-            st.info("🟡 Mode: Built-in Offline Intelligence")
+        # Match current provider index
+        match_idx = 0
+        for i, opt in enumerate(provider_options):
+            if ("Groq" in opt and "groq" in current_provider.lower()) or \
+               ("OpenRouter" in opt and "openrouter" in current_provider.lower()) or \
+               ("Ollama" in opt and "ollama" in current_provider.lower()) or \
+               ("OpenAI" in opt and "openai" in current_provider.lower()):
+                match_idx = i
+                break
 
-        existing_display_val = current_key if has_key else ""
-        new_api_key = st.text_input(
-            "OpenAI API Key",
-            value=existing_display_val,
-            type="password",
-            placeholder="sk-proj-...",
-            help="Your key is stored securely in your local session.",
-            key="sidebar_openai_key_input",
+        selected_prov_label = st.selectbox(
+            "Select AI Engine",
+            options=provider_options,
+            index=match_idx,
+            help="Choose how the AI Assistant answers. 'Built-in Offline' is always free with zero setup!",
         )
-        if new_api_key != existing_display_val:
-            os.environ["OPENAI_API_KEY"] = new_api_key.strip()
-            st.rerun()
 
-        model_name = st.selectbox(
-            "AI Model",
-            options=["gpt-4o-mini", "gpt-4o", "gpt-3.5-turbo"],
-            index=0,
-        )
-        os.environ["OPENAI_MODEL"] = model_name
+        # 1. Built-in Offline
+        if "Built-in" in selected_prov_label:
+            os.environ["AI_PROVIDER"] = "Built-in Offline Intelligence"
+            st.success("🟢 100% Free & Private — No API key or payment needed.")
+            st.caption("Answers all task, expense, habit, and document queries with direct database actions.")
+
+        # 2. Groq (Free LLM)
+        elif "Groq" in selected_prov_label:
+            os.environ["AI_PROVIDER"] = "Groq"
+            st.info("⚡ **Groq is 100% Free** with instant responses powered by LPU hardware!")
+            st.caption("Get a free API key at [console.groq.com](https://console.groq.com/keys) (No credit card required).")
+            existing_groq_key = os.getenv("GROQ_API_KEY", "").strip()
+            new_groq_key = st.text_input(
+                "Groq Free API Key",
+                value=existing_groq_key,
+                type="password",
+                placeholder="gsk_...",
+                key="sidebar_groq_key_input",
+            )
+            if new_groq_key != existing_groq_key:
+                os.environ["GROQ_API_KEY"] = new_groq_key.strip()
+                st.rerun()
+
+            groq_model = st.selectbox(
+                "Groq Model (Free)",
+                options=["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"],
+                index=0,
+            )
+            os.environ["GROQ_MODEL"] = groq_model
+
+        # 3. OpenRouter (Free models)
+        elif "OpenRouter" in selected_prov_label:
+            os.environ["AI_PROVIDER"] = "OpenRouter"
+            st.info("🌐 **OpenRouter Free Tier** offers free access to open-source models.")
+            st.caption("Get a free key at [openrouter.ai/keys](https://openrouter.ai/keys).")
+            existing_or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+            new_or_key = st.text_input(
+                "OpenRouter Free API Key",
+                value=existing_or_key,
+                type="password",
+                placeholder="sk-or-v1-...",
+                key="sidebar_openrouter_key_input",
+            )
+            if new_or_key != existing_or_key:
+                os.environ["OPENROUTER_API_KEY"] = new_or_key.strip()
+                st.rerun()
+
+            or_model = st.selectbox(
+                "OpenRouter Free Model",
+                options=[
+                    "meta-llama/llama-3.2-3b-instruct:free",
+                    "google/gemini-2.0-flash-exp:free",
+                    "mistralai/mistral-7b-instruct:free",
+                ],
+                index=0,
+            )
+            os.environ["OPENROUTER_MODEL"] = or_model
+
+        # 4. Ollama Local
+        elif "Ollama" in selected_prov_label:
+            os.environ["AI_PROVIDER"] = "Ollama"
+            st.info("💻 **Ollama runs 100% locally** on your PC. Completely free and offline.")
+            ollama_url = st.text_input("Ollama Endpoint", value="http://localhost:11434/v1")
+            ollama_mod = st.text_input("Model Name", value="llama3.2")
+            os.environ["OLLAMA_BASE_URL"] = ollama_url
+            os.environ["OLLAMA_MODEL"] = ollama_mod
+
+        # 5. OpenAI
+        elif "OpenAI" in selected_prov_label:
+            os.environ["AI_PROVIDER"] = "OpenAI"
+            current_key = os.getenv("OPENAI_API_KEY", OPENAI_API_KEY).strip()
+            existing_display_val = current_key if current_key and current_key != "your_openai_api_key_here" else ""
+            new_api_key = st.text_input(
+                "OpenAI API Key (Paid)",
+                value=existing_display_val,
+                type="password",
+                placeholder="sk-proj-...",
+                help="Requires funded OpenAI developer platform account.",
+                key="sidebar_openai_key_input",
+            )
+            if new_api_key != existing_display_val:
+                os.environ["OPENAI_API_KEY"] = new_api_key.strip()
+                st.rerun()
+
+            model_name = st.selectbox(
+                "OpenAI Model",
+                options=["gpt-4o-mini", "gpt-4o", "gpt-3.5-turbo"],
+                index=0,
+            )
+            os.environ["OPENAI_MODEL"] = model_name
 
         st.caption(f"📁 Local Database: `{DB_PATH.name}`")
 

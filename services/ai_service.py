@@ -1,8 +1,15 @@
 """
 AI Assistant & Conversational Intelligence Engine
-Integrates OpenAI API with live context synthesis across Tasks, Expenses,
-Habits, and Documents, with a robust offline multilingual action & query engine
-supporting English, Urdu, Saraiki, and Korean with voice synthesis capability.
+Integrates multiple free and commercial LLM engines with live context synthesis
+across Tasks, Expenses, Habits, and Documents, plus a robust offline multilingual
+action & query engine supporting English, Urdu, Saraiki, and Korean with voice synthesis.
+
+Supported Providers:
+1. Built-in Offline Intelligence (100% Free, unlimited, zero setup, no key)
+2. Groq (Free Tier, ultra-fast Llama-3.3 70B & 8B, high rate limits)
+3. OpenRouter (Free open-source LLMs)
+4. Ollama (100% Free local private offline LLMs via localhost:11434)
+5. OpenAI (Paid API keys: GPT-4o, GPT-4o-mini)
 """
 
 from datetime import datetime, date, timedelta
@@ -11,7 +18,17 @@ import os
 import re
 from openai import OpenAI
 from database.connection import db_session
-from config.settings import OPENAI_API_KEY, OPENAI_MODEL
+from config.settings import (
+    AI_PROVIDER,
+    OPENAI_API_KEY,
+    OPENAI_MODEL,
+    GROQ_API_KEY,
+    GROQ_MODEL,
+    OPENROUTER_API_KEY,
+    OPENROUTER_MODEL,
+    OLLAMA_BASE_URL,
+    OLLAMA_MODEL,
+)
 from services.task_service import (
     get_all_tasks,
     get_overdue_tasks,
@@ -119,27 +136,21 @@ def _execute_voice_or_text_action(query: str, lang: str) -> Optional[str]:
     today = date.today()
     tomorrow = today + timedelta(days=1)
 
-    # -------------------------------------------------------------
-    # 1. ACTION: Create Task / نیا کام / نواں کم / 작업 생성
-    # -------------------------------------------------------------
+    # 1. ACTION: Create Task
     task_match = None
-    # English: "add task buy milk", "add an urgent task ...", "create a task to finish report by tomorrow"
     m_en = re.search(r"(?:add|create|new|schedule)(?:\s+(?:an?|urgent|high|low|medium|important|new|priority))*\s+task(?:\s+to|\s+for|\s*:)?\s+(.+)", q_lower)
     if m_en:
         task_match = m_en.group(1).strip()
 
-    # Urdu / Saraiki: "نیا کام لکھو ...", "کام ایڈ کرو ...", "نواں کم لکھو ..."
     m_ur = re.search(r"(?:نیا|نواں)?\s*(?:کام|ٹاسک|کم)\s*(?:لکھو|بناؤ|ایڈ کرو|شامل کرو|پاؤ)(?:\s*:)?\s*(.+)", query)
     if m_ur:
         task_match = m_ur.group(1).strip()
 
-    # Korean: "... 작업 추가해 줘", "... 할일 등록"
     m_ko = re.search(r"(.+?)(?:\s+할일|\s+작업|\s+태스크)(?:\s+추가|\s+등록|\s+만들어)", query)
     if m_ko:
         task_match = m_ko.group(1).strip()
 
     if task_match:
-        # Determine priority and due date
         prio = "Medium"
         if any(w in task_match.lower() or w in query for w in ["urgent", "ضروری", "ارجنٹ", "اہم", "긴급"]):
             prio = "Urgent"
@@ -148,7 +159,6 @@ def _execute_voice_or_text_action(query: str, lang: str) -> Optional[str]:
 
         due_d = tomorrow.strftime("%Y-%m-%d") if any(w in task_match.lower() or w in query for w in ["tomorrow", "کل", "سبھا", "کلھ", "내일"]) else today.strftime("%Y-%m-%d")
 
-        # Clean title
         clean_title = re.sub(r"\b(tomorrow|urgent|high|priority|today|by tomorrow)\b", "", task_match, flags=re.IGNORECASE).strip()
         if not clean_title:
             clean_title = task_match
@@ -164,10 +174,7 @@ def _execute_voice_or_text_action(query: str, lang: str) -> Optional[str]:
         else:
             return f"✅ **Task Created Successfully!**\n- **Title**: {clean_title}\n- **Priority**: `{prio}`\n- **Due Date**: `{due_d}`\n*(Task ID: #{task_id})*"
 
-    # -------------------------------------------------------------
-    # 2. ACTION: Add Expense / خرچہ درج کرو / خرچہ لکھو / 지출 추가
-    # -------------------------------------------------------------
-    # English: "add expense 45 for lunch", "spend 20 on coffee"
+    # 2. ACTION: Add Expense
     m_exp_en = re.search(r"(?:add\s+expense|spent?|record\s+expense)\s+\$?([0-9]+(?:\.[0-9]+)?)(?:\s+(?:for|on)\s+(.+))?", q_lower)
     if m_exp_en:
         amount = float(m_exp_en.group(1))
@@ -183,7 +190,6 @@ def _execute_voice_or_text_action(query: str, lang: str) -> Optional[str]:
         else:
             return f"💸 **Expense Recorded!**\n- **Amount**: ${amount:,.2f}\n- **Category**: `{cat}`\n- **Notes**: {desc}"
 
-    # Urdu/Saraiki expense: "50 روپے کا خرچہ لکھو کھانے کا" or "50 خرچہ لکھو"
     m_exp_ur = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(?:روپے|ڈالر|\$)?\s*(?:کا|دا)?\s*خرچ[اہ]\s*(?:لکھو|درج کرو|پاؤ)?\s*(.*)", query)
     if m_exp_ur:
         amount = float(m_exp_ur.group(1))
@@ -195,7 +201,6 @@ def _execute_voice_or_text_action(query: str, lang: str) -> Optional[str]:
         else:
             return f"💸 **خرچہ درج ہو گیا!** ${amount:,.2f} کی رقم **{cat}** کے کھاتے میں کامیابی سے درج کر دی گئی ہے۔"
 
-    # Korean expense: "점심 15달러 지출 추가"
     m_exp_ko = re.search(r"(.+?)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:달러|\$|원)?\s*지출", query)
     if m_exp_ko:
         desc = m_exp_ko.group(1).strip()
@@ -209,7 +214,7 @@ def _execute_voice_or_text_action(query: str, lang: str) -> Optional[str]:
 
 def _rule_based_fallback_response(query: str, lang: str = "en") -> str:
     """
-    Intelligent local fallback engine when OpenAI API key is unavailable or offline.
+    Intelligent local fallback engine when running offline without external LLM keys.
     Provides complete answers across English, Urdu, Saraiki, and Korean.
     """
     q = query.lower()
@@ -352,8 +357,83 @@ def _rule_based_fallback_response(query: str, lang: str = "en") -> str:
                 "- **Multilingual**: Fluent in English, Urdu (اردو), Saraiki (سرائیکی), and Korean (한국어)\n"
                 "- **Real-time Status**: 'What tasks are overdue?', 'How much did I spend this month?'\n"
                 "- **Documents**: Semantic Q&A over your uploaded PDF and TXT files\n\n"
-                "*Note: Running with offline intelligent command parsing. Connect an OpenAI key in Settings for full free-form LLM conversation.*"
+                "*Note: Running with offline intelligent command parsing. Switch provider to Groq (Free), OpenRouter (Free), or Ollama for full free-form conversational LLM reasoning.*"
             )
+
+
+def _call_external_llm(cleaned_input: str, session_id: str) -> Optional[str]:
+    """
+    Routes the query to the chosen AI provider (OpenAI, Groq, OpenRouter, or Ollama).
+    Returns the generated response text or None if fallback should take over.
+    """
+    provider = os.getenv("AI_PROVIDER", AI_PROVIDER).strip()
+    system_prompt = _build_system_context(cleaned_input)
+    recent_history = get_chat_history(session_id=session_id, limit=6)
+    messages = [{"role": "system", "content": system_prompt}]
+
+    for msg in reversed(recent_history):
+        messages.append({"role": msg["role"], "content": msg["content"]})
+    messages.append({"role": "user", "content": cleaned_input})
+
+    # 1. Groq (Free Tier with High Rate Limits)
+    if "groq" in provider.lower():
+        api_key = os.getenv("GROQ_API_KEY", GROQ_API_KEY).strip()
+        if not api_key:
+            return None
+        client = OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
+        model = os.getenv("GROQ_MODEL", GROQ_MODEL).strip()
+        completion = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=0.7,
+            max_tokens=700,
+        )
+        return completion.choices[0].message.content
+
+    # 2. OpenRouter (Free models)
+    elif "openrouter" in provider.lower():
+        api_key = os.getenv("OPENROUTER_API_KEY", OPENROUTER_API_KEY).strip()
+        if not api_key:
+            return None
+        client = OpenAI(api_key=api_key, base_url="https://openrouter.ai/api/v1")
+        model = os.getenv("OPENROUTER_MODEL", OPENROUTER_MODEL).strip()
+        completion = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=0.7,
+            max_tokens=700,
+        )
+        return completion.choices[0].message.content
+
+    # 3. Ollama (100% Free Local Offline LLM)
+    elif "ollama" in provider.lower():
+        base_url = os.getenv("OLLAMA_BASE_URL", OLLAMA_BASE_URL).strip()
+        client = OpenAI(api_key="ollama", base_url=base_url)
+        model = os.getenv("OLLAMA_MODEL", OLLAMA_MODEL).strip()
+        completion = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=0.7,
+            max_tokens=700,
+        )
+        return completion.choices[0].message.content
+
+    # 4. OpenAI (Paid API Key)
+    elif "openai" in provider.lower():
+        api_key = os.getenv("OPENAI_API_KEY", OPENAI_API_KEY).strip()
+        if not api_key or api_key == "your_openai_api_key_here":
+            return None
+        client = OpenAI(api_key=api_key)
+        model = os.getenv("OPENAI_MODEL", OPENAI_MODEL).strip()
+        completion = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=0.7,
+            max_tokens=700,
+        )
+        return completion.choices[0].message.content
+
+    return None
 
 
 def send_chat_message(
@@ -363,17 +443,12 @@ def send_chat_message(
 ) -> Dict[str, Any]:
     """
     Handles user chat message, parses live actions (add task, record expense),
-    injects live context, queries OpenAI (or fallback), synthesizes speech if requested,
-    and records the exchange in the database.
-    
-    Returns a dict with:
-        - "text": Assistant response text
-        - "language": Detected language ('en', 'ur', 'skr', 'ko')
-        - "audio_bytes": Synthesized MP3 audio bytes (or None)
+    injects live context, queries the selected AI engine (or fallback),
+    synthesizes speech if requested, and records the exchange in the database.
     """
     cleaned_input = user_message.strip()
     if not cleaned_input:
-        return {"text": "Please enter a message or command.", "language": "en", "audio_bytes": None}
+        return AIResponse(text="Please enter a message or command.", language="en", audio_bytes=None)
 
     detected_lang = detect_language(cleaned_input)
 
@@ -384,30 +459,18 @@ def send_chat_message(
     if action_result:
         response_text = action_result
     else:
-        # 2. Check OpenAI API key
-        api_key = os.getenv("OPENAI_API_KEY", OPENAI_API_KEY).strip()
-        if api_key and api_key != "your_openai_api_key_here":
-            try:
-                client = OpenAI(api_key=api_key)
-                system_prompt = _build_system_context(cleaned_input)
-                recent_history = get_chat_history(session_id=session_id, limit=6)
-                messages = [{"role": "system", "content": system_prompt}]
-
-                for msg in reversed(recent_history):
-                    messages.append({"role": msg["role"], "content": msg["content"]})
-                messages.append({"role": "user", "content": cleaned_input})
-
-                completion = client.chat.completions.create(
-                    model=os.getenv("OPENAI_MODEL", OPENAI_MODEL),
-                    messages=messages,
-                    temperature=0.7,
-                    max_tokens=600,
-                )
-                response_text = completion.choices[0].message.content or "No response generated."
-            except Exception:
+        # 2. Query configured external LLM engine (OpenAI, Groq, OpenRouter, or Ollama)
+        try:
+            llm_text = _call_external_llm(cleaned_input, session_id=session_id)
+            if llm_text:
+                response_text = llm_text
+            else:
                 response_text = _rule_based_fallback_response(cleaned_input, detected_lang)
-        else:
-            response_text = _rule_based_fallback_response(cleaned_input, detected_lang)
+        except Exception as exc:
+            # If external connection fails, gracefully fall back to local intelligence
+            fallback_ans = _rule_based_fallback_response(cleaned_input, detected_lang)
+            provider_name = os.getenv("AI_PROVIDER", AI_PROVIDER)
+            response_text = f"{fallback_ans}\n\n*(Notice: {provider_name} request failed [{str(exc)[:90]}]. Used built-in local intelligence.)*"
 
     # 3. Persist conversation in database
     now_iso = datetime.now().isoformat()
