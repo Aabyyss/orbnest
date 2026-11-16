@@ -176,7 +176,7 @@ def render_dashboard_view() -> None:
             st.session_state["nav_override"] = "📄 Document Intelligence"
             st.rerun()
 
-    # Card 5: AI Chief of Staff
+    # Card 5: AI Chief of Staff & Voice Intelligence
     with feat_cols_2[1]:
         img_ast = BASE_DIR / "assets" / "card_assistant.png"
         if img_ast.exists():
@@ -185,8 +185,8 @@ def render_dashboard_view() -> None:
             """
             <div style="padding: 4px 6px 12px 6px;">
                 <span class="badge badge-urgent">Executive LLM Memory</span>
-                <h4 style="margin: 6px 0 4px 0; color: #f8fafc;">🤖 AI Chief of Staff</h4>
-                <p style="color: #94a3b8; font-size: 0.85rem; margin-bottom: 8px;">
+                <h4 style="margin: 6px 0 4px 0; color: #0f172a;">🤖 AI Chief of Staff</h4>
+                <p style="color: #475569; font-size: 0.85rem; margin-bottom: 8px;">
                     Conversational agent with direct real-time visibility into your tasks, finances, and habits.
                 </p>
             </div>
@@ -194,10 +194,10 @@ def render_dashboard_view() -> None:
             unsafe_allow_html=True,
         )
         if st.button("Chat with Assistant →", key="btn_goto_assistant", use_container_width=True):
-            st.session_state["nav_override"] = "🤖 AI Assistant"
+            st.session_state["nav_override"] = "🤖 AI Assistant & Voice"
             st.rerun()
 
-    # Card 6: Multilingual Voice Agent
+    # Card 6: Multilingual Voice Console
     with feat_cols_2[2]:
         img_voice = BASE_DIR / "assets" / "card_voice.png"
         if img_voice.exists():
@@ -205,17 +205,17 @@ def render_dashboard_view() -> None:
         st.markdown(
             """
             <div style="padding: 4px 6px 12px 6px;">
-                <span class="badge badge-completed">Urdu &bull; Saraiki &bull; EN &bull; KO</span>
-                <h4 style="margin: 6px 0 4px 0; color: #f8fafc;">🎙️ Multilingual Voice Agent</h4>
-                <p style="color: #94a3b8; font-size: 0.85rem; margin-bottom: 8px;">
-                    Speak and listen in Urdu, Saraiki, Korean, or English with Whisper and neural TTS.
+                <span class="badge badge-completed">Urdu • Saraiki • EN • KO</span>
+                <h4 style="margin: 6px 0 4px 0; color: #0f172a;">🎙️ Voice & Action Console</h4>
+                <p style="color: #475569; font-size: 0.85rem; margin-bottom: 8px;">
+                    Speak in Urdu, Saraiki, Korean, or English with live action execution and voice feedback.
                 </p>
             </div>
             """,
             unsafe_allow_html=True,
         )
         if st.button("Open Voice Console →", key="btn_goto_voice", use_container_width=True):
-            st.session_state["nav_override"] = "🎙️ Voice Agent"
+            st.session_state["nav_override"] = "🤖 AI Assistant & Voice"
             st.rerun()
 
     st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)

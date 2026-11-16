@@ -25,7 +25,6 @@ from ui.views import (
     render_habits_view,
     render_documents_view,
     render_assistant_view,
-    render_voice_view,
 )
 
 # 1. Initialize Database Schema
@@ -73,20 +72,28 @@ with st.sidebar:
         "💰 Financial Intelligence",
         "🎯 Habit & Streaks",
         "📄 Document Intelligence",
-        "🤖 AI Assistant",
-        "🎙️ Voice Agent",
+        "🤖 AI Assistant & Voice",
     ]
 
     # Handle quick navigation override from dashboard cards
-    override_view = st.session_state.pop("nav_override", None)
-    default_idx = nav_options.index(override_view) if override_view in nav_options else 0
+    override_view = st.session_state.get("nav_override")
+    # Normalize legacy overrides
+    if override_view in ["🤖 AI Assistant", "🎙️ Voice Agent"]:
+        override_view = "🤖 AI Assistant & Voice"
+
+    if override_view in nav_options:
+        default_idx = nav_options.index(override_view)
+        # Clean up override so radio controls future clicks
+        st.session_state.pop("nav_override", None)
+    else:
+        default_idx = 0
 
     nav_selection = st.radio(
         "Navigation",
         options=nav_options,
         index=default_idx,
         label_visibility="collapsed",
-        key="main_nav_radio" if not override_view else f"main_nav_radio_{override_view}",
+        key="main_nav_radio",
     )
 
     st.markdown("<hr style='margin: 16px 0; border: none; border-top: 1px solid #e2e8f0;'>", unsafe_allow_html=True)
@@ -189,7 +196,5 @@ elif nav_selection == "🎯 Habit & Streaks":
     render_habits_view()
 elif nav_selection == "📄 Document Intelligence":
     render_documents_view()
-elif nav_selection == "🤖 AI Assistant":
+elif nav_selection == "🤖 AI Assistant & Voice":
     render_assistant_view()
-elif nav_selection == "🎙️ Voice Agent":
-    render_voice_view()
