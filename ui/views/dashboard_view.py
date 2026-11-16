@@ -2,6 +2,7 @@
 Dashboard View
 Executive overview displaying real-time productivity, financial health,
 habit progress, interactive module showcases, and proactive smart notifications.
+Optimized for the aesthetic SaaS Light Theme.
 """
 
 from datetime import date
@@ -20,7 +21,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 def render_dashboard_view() -> None:
     """Renders the visually engaging executive command dashboard."""
-    # 1. Top Glassmorphic Hero Banner
+    # 1. Top Hero Banner
     render_hero_banner(
         title="Personal Command Center",
         subtitle="Unify productivity, financial health, habits, and multilingual voice intelligence in one hub.",
@@ -84,9 +85,9 @@ def render_dashboard_view() -> None:
 
     st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
 
-    # 4. Interactive Feature Showcase (Visual Cards with Custom Art)
-    st.markdown("### 🚀 Command Modules & Capabilities")
-    st.caption("Explore the integrated intelligence engines powering your productivity ecosystem.")
+    # 4. Interactive Command Modules (Light theme card styling with crisp dark headings)
+    st.markdown("### 🚀 Command Workspaces & Intelligence Modules")
+    st.caption("Quickly navigate to specialized operations centers across your productivity ecosystem.")
 
     feat_cols_1 = st.columns(3)
 
@@ -97,12 +98,12 @@ def render_dashboard_view() -> None:
             st.image(str(img_tasks), use_container_width=True)
         st.markdown(
             """
-            <div style="padding: 4px 6px 12px 6px;">
+            <div class="module-card">
                 <span class="badge badge-low">Priorities & Deadlines</span>
-                <h4 style="margin: 6px 0 4px 0; color: #f8fafc;">📋 Task Velocity Manager</h4>
-                <p style="color: #94a3b8; font-size: 0.85rem; margin-bottom: 8px;">
+                <div class="module-card-title">📋 Task Velocity Manager</div>
+                <div class="module-card-desc">
                     Track commitments with automated countdowns, priority sorting, and overdue detection.
-                </p>
+                </div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -118,12 +119,12 @@ def render_dashboard_view() -> None:
             st.image(str(img_fin), use_container_width=True)
         st.markdown(
             """
-            <div style="padding: 4px 6px 12px 6px;">
+            <div class="module-card">
                 <span class="badge badge-completed">Cash Flow & Savings</span>
-                <h4 style="margin: 6px 0 4px 0; color: #f8fafc;">💰 Financial Intelligence</h4>
-                <p style="color: #94a3b8; font-size: 0.85rem; margin-bottom: 8px;">
+                <div class="module-card-title">💰 Financial Intelligence</div>
+                <div class="module-card-desc">
                     Monitor income and expenses with smart keyword auto-categorization and breakdown charts.
-                </p>
+                </div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -139,12 +140,12 @@ def render_dashboard_view() -> None:
             st.image(str(img_habits), use_container_width=True)
         st.markdown(
             """
-            <div style="padding: 4px 6px 12px 6px;">
+            <div class="module-card">
                 <span class="badge badge-medium">Streaks & Discipline</span>
-                <h4 style="margin: 6px 0 4px 0; color: #f8fafc;">🎯 Habit & Streak Engine</h4>
-                <p style="color: #94a3b8; font-size: 0.85rem; margin-bottom: 8px;">
+                <div class="module-card-title">🎯 Habit & Streak Engine</div>
+                <div class="module-card-desc">
                     Build routines with an interactive 7-day matrix and consecutive streak analytics.
-                </p>
+                </div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -162,12 +163,12 @@ def render_dashboard_view() -> None:
             st.image(str(img_docs), use_container_width=True)
         st.markdown(
             """
-            <div style="padding: 4px 6px 12px 6px;">
+            <div class="module-card">
                 <span class="badge badge-low">PyMuPDF & RAG</span>
-                <h4 style="margin: 6px 0 4px 0; color: #f8fafc;">📄 Document Intelligence</h4>
-                <p style="color: #94a3b8; font-size: 0.85rem; margin-bottom: 8px;">
+                <div class="module-card-title">📄 Document Intelligence</div>
+                <div class="module-card-desc">
                     Ingest PDFs and TXTs to extract key takeaways and perform semantic Q&A.
-                </p>
+                </div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -183,12 +184,12 @@ def render_dashboard_view() -> None:
             st.image(str(img_ast), use_container_width=True)
         st.markdown(
             """
-            <div style="padding: 4px 6px 12px 6px;">
+            <div class="module-card">
                 <span class="badge badge-urgent">Executive LLM Memory</span>
-                <h4 style="margin: 6px 0 4px 0; color: #0f172a;">🤖 AI Chief of Staff</h4>
-                <p style="color: #475569; font-size: 0.85rem; margin-bottom: 8px;">
+                <div class="module-card-title">🤖 AI Chief of Staff</div>
+                <div class="module-card-desc">
                     Conversational agent with direct real-time visibility into your tasks, finances, and habits.
-                </p>
+                </div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -204,12 +205,12 @@ def render_dashboard_view() -> None:
             st.image(str(img_voice), use_container_width=True)
         st.markdown(
             """
-            <div style="padding: 4px 6px 12px 6px;">
+            <div class="module-card">
                 <span class="badge badge-completed">Urdu • Saraiki • EN • KO</span>
-                <h4 style="margin: 6px 0 4px 0; color: #0f172a;">🎙️ Voice & Action Console</h4>
-                <p style="color: #475569; font-size: 0.85rem; margin-bottom: 8px;">
+                <div class="module-card-title">🎙️ Voice & Action Console</div>
+                <div class="module-card-desc">
                     Speak in Urdu, Saraiki, Korean, or English with live action execution and voice feedback.
-                </p>
+                </div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -224,83 +225,69 @@ def render_dashboard_view() -> None:
     left_col, right_col = st.columns([1.4, 1.0])
 
     with left_col:
-        st.markdown("### 📊 Cash Flow & Financial Trends")
-        trends = get_monthly_trends(num_months=6)
-        trend_fig = build_income_vs_expense_chart(trends)
-        st.plotly_chart(trend_fig, width="stretch")
-
-        st.markdown("### 🎯 Priority Task Focus")
-        pending_tasks = get_all_tasks(status="Pending", sort_by="priority DESC")
-        if pending_tasks:
-            for task in pending_tasks[:4]:
-                t_cols = st.columns([0.65, 0.20, 0.15])
-                with t_cols[0]:
-                    badge = get_priority_badge_html(task["priority"])
-                    overdue_tag = " <span style='color: #f87171; font-weight: 700;'>[OVERDUE]</span>" if task["is_overdue"] else ""
-                    st.markdown(
-                        f"""
-                        <div style='padding-top: 6px;'>
-                            <strong>{task['title']}</strong> {badge}{overdue_tag}
-                            <div style='font-size: 0.8rem; color: #94a3b8;'>Due: {task['due_date']}</div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                with t_cols[1]:
-                    if st.button("✓ Done", key=f"dash_complete_{task['id']}"):
-                        mark_task_status(task["id"], "Completed")
-                        st.rerun()
-                with t_cols[2]:
-                    if task["description"]:
-                        st.caption(task["description"][:30] + "...")
-        else:
-            st.info("🎉 All caught up! No urgent pending tasks.")
+        st.markdown("### 📊 Cash Flow Trends (Last 6 Months)")
+        trends = get_monthly_trends(months_back=6)
+        st.plotly_chart(build_income_vs_expense_chart(trends), use_container_width=True)
 
     with right_col:
-        st.markdown("### ⏱️ Productivity Velocity")
-        gauge_fig = build_productivity_gauge(task_metrics["completion_rate"])
-        st.plotly_chart(gauge_fig, width="stretch")
+        st.markdown("### ⚡ Execution & Health Gauge")
+        st.plotly_chart(build_productivity_gauge(task_metrics["completion_rate"]), use_container_width=True)
 
-        st.markdown("### ⚡ Today's Habits Checklist")
-        active_habits = get_habits(active_only=True)
-        today_iso = date.today().isoformat()
+    st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)
 
-        if active_habits:
-            with db_session() as conn:
-                cursor = conn.cursor()
-                cursor.execute(
-                    "SELECT habit_id FROM habit_logs WHERE date = ? AND completed_count > 0",
-                    (today_iso,),
-                )
-                done_ids = {r["habit_id"] for r in cursor.fetchall()}
+    # 6. Urgent Task Watchlist & Today's Habit Matrix
+    bot_col1, bot_col2 = st.columns([1.2, 1.0])
 
-            for h in active_habits[:5]:
-                is_done = h["id"] in done_ids
-                h_col1, h_col2 = st.columns([0.7, 0.3])
-                with h_col1:
-                    icon = "✅" if is_done else "⭕"
-                    st.markdown(
-                        f"<div style='padding-top: 8px;'>{icon} <strong>{h['name']}</strong></div>",
-                        unsafe_allow_html=True,
-                    )
-                with h_col2:
-                    btn_label = "Undo" if is_done else "Check"
-                    if st.button(btn_label, key=f"dash_habit_{h['id']}"):
-                        toggle_habit_log(h["id"], today_iso)
-                        st.rerun()
+    with bot_col1:
+        st.markdown("### ⏳ High Priority & Overdue Deliverables")
+        urgent_tasks = get_all_tasks(priority="Urgent") + get_all_tasks(priority="High")
+        active_urgent = [t for t in urgent_tasks if t["status"] != "Completed"][:5]
+
+        if not active_urgent:
+            st.markdown(
+                """
+                <div class="cmd-card" style="text-align: center; padding: 24px;">
+                    <div style="font-size: 1.5rem; margin-bottom: 6px;">🎉</div>
+                    <div style="font-weight: 700; color: #0f172a;">Zero Urgent Fire Drills!</div>
+                    <div style="color: #64748b; font-size: 0.85rem;">All critical deliverables are completed or on track.</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
         else:
-            st.info("No habits defined yet. Head to the Habits tab to start building routines!")
+            for t in active_urgent:
+                overdue_mark = "⚠️ OVERDUE" if t["is_overdue"] else f"Due: {t['due_date']}"
+                badge_p = get_priority_badge_html(t["priority"])
+                st.markdown(
+                    f"""
+                    <div class="task-row {'task-overdue' if t['is_overdue'] else ''}" style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <span style="font-weight: 700; color: #0f172a; font-size: 0.95rem;">{t['title']}</span>
+                            <span style="margin-left: 8px;">{badge_p}</span>
+                        </div>
+                        <div style="font-size: 0.8rem; font-weight: 600; color: {'#e11d48' if t['is_overdue'] else '#64748b'};">
+                            {overdue_mark}
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
 
-    st.markdown("<div style='height: 20px;'></div>", unsafe_allow_html=True)
-
-    # 6. Daily Executive Briefing Accordion Box
-    with st.expander("📰 Read Today's Full Executive Briefing", expanded=False):
-        briefing_text = generate_daily_briefing()
-        st.markdown(
-            f"""
-            <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 12px; padding: 18px 24px; line-height: 1.7;">
-                {briefing_text}
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+    with bot_col2:
+        st.markdown("### 🎯 Today's Habit Check-in")
+        habits = get_habits(active_only=True)
+        if not habits:
+            st.info("No active habits created yet. Set up daily habits in the Habit Tracker!")
+        else:
+            today_iso = date.today().isoformat()
+            for h in habits[:5]:
+                h_col_a, h_col_b = st.columns([0.75, 0.25])
+                with h_col_a:
+                    st.markdown(f"**{h['name']}**")
+                    st.caption(f"Target: {h['target_count']}x &bull; Streak: {h['streak']} days")
+                with h_col_b:
+                    is_done = (h["today_count"] >= h["target_count"])
+                    btn_label = "✅ Done" if is_done else "⭕ Log"
+                    if st.button(btn_label, key=f"dash_habit_{h['id']}", use_container_width=True):
+                        toggle_habit_log(h["id"], today_iso, target_count=h["target_count"])
+                        st.rerun()

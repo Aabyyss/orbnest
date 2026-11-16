@@ -6,11 +6,6 @@ database lifecycle, side panel dismiss/open toggling, and multi-view routing.
 
 import os
 import streamlit as st
-import streamlit.components.v1 as components
-
-# Initialize session state for persistent side panel visibility
-if "sidebar_collapsed" not in st.session_state:
-    st.session_state["sidebar_collapsed"] = False
 
 # Configure wide-layout SaaS dashboard
 st.set_page_config(
@@ -38,97 +33,105 @@ init_db()
 # 2. Inject Custom SaaS Stylesheet
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
-# 3. Dynamic Side Panel Dismiss / Collapse CSS injection
-if st.session_state["sidebar_collapsed"]:
+# 3. Navigation Configuration
+NAV_OPTIONS = [
+    "⚡ Executive Dashboard",
+    "📋 Task Management",
+    "💰 Financial Intelligence",
+    "🎯 Habit & Streaks",
+    "📄 Document Intelligence",
+    "🤖 AI Assistant & Voice",
+]
+
+# Ensure active navigation state exists
+if "selected_view" not in st.session_state:
+    st.session_state["selected_view"] = NAV_OPTIONS[0]
+
+# Check if a card or button requested a view jump
+if "nav_override" in st.session_state and st.session_state["nav_override"]:
+    target = st.session_state.pop("nav_override")
+    # Normalize legacy targets
+    if target in ["🤖 AI Assistant", "🎙️ Voice Agent"]:
+        target = "🤖 AI Assistant & Voice"
+    if target in NAV_OPTIONS:
+        st.session_state["selected_view"] = target
+
+current_selection = st.session_state["selected_view"]
+current_index = NAV_OPTIONS.index(current_selection) if current_selection in NAV_OPTIONS else 0
+
+# 4. Sidebar State Tracking
+if "sidebar_dismissed" not in st.session_state:
+    st.session_state["sidebar_dismissed"] = False
+
+# 5. Top Bar with Open/Dismiss Controls
+top_col1, top_col2 = st.columns([0.84, 0.16])
+with top_col2:
+    if st.session_state["sidebar_dismissed"]:
+        if st.button("📂 Open Navigation Panel", key="btn_top_toggle_sidebar", use_container_width=True, help="Display the left side navigation panel"):
+            st.session_state["sidebar_dismissed"] = False
+            st.rerun()
+    else:
+        if st.button("✕ Dismiss Panel", key="btn_top_toggle_sidebar", use_container_width=True, help="Hide the side panel for full-width view"):
+            st.session_state["sidebar_dismissed"] = True
+            st.rerun()
+
+# Apply CSS hide if user dismissed the side panel
+if st.session_state["sidebar_dismissed"]:
     st.markdown(
         """
         <style>
         section[data-testid="stSidebar"] {
             display: none !important;
         }
-        div[data-testid="collapsedControl"] {
-            display: block !important;
-            visibility: visible !important;
-        }
         </style>
         """,
         unsafe_allow_html=True,
     )
 
-# 4. Top Sticky Floating Action Bar for Side Panel Open / Dismiss
-top_bar_col1, top_bar_col2 = st.columns([0.88, 0.12])
-with top_bar_col2:
-    if st.session_state["sidebar_collapsed"]:
-        if st.button("📂 Open Side Panel", key="btn_open_sidebar_main", use_container_width=True, help="Show the left navigation side panel"):
-            st.session_state["sidebar_collapsed"] = False
-            st.rerun()
-    else:
-        if st.button("✕ Dismiss Panel", key="btn_dismiss_sidebar_main", use_container_width=True, help="Hide the side panel for full-width layout"):
-            st.session_state["sidebar_collapsed"] = True
-            st.rerun()
-
-# 5. Sidebar Navigation & Global Controls
+# 6. Sidebar Navigation & Global Controls
 with st.sidebar:
-    # Modern Branded Header Card with Close / Dismiss Button
-    h_col1, h_col2 = st.columns([0.8, 0.2])
-    with h_col1:
+    # Sidebar Header Card
+    sb_col1, sb_col2 = st.columns([0.82, 0.18])
+    with sb_col1:
         st.markdown(
             """
-            <div class="sidebar-header-card" style="margin-bottom: 0;">
+            <div class="sidebar-header-card">
                 <div style="flex-shrink: 0;">
-                    <img src="app/static/assets/logo.png" onerror="this.style.display='none'" style="width: 40px; height: 40px; border-radius: 10px; object-fit: cover;" />
+                    <img src="app/static/assets/logo.png" onerror="this.style.display='none'" style="width: 38px; height: 38px; border-radius: 8px; object-fit: cover;" />
                 </div>
                 <div>
-                    <div style='font-size: 1.1rem; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; line-height: 1.2;'>
+                    <div style='font-size: 1.05rem; font-weight: 800; color: #0f172a; letter-spacing: -0.02em;'>
                         Command Center
                     </div>
-                    <div style='font-size: 0.70rem; color: #4f46e5; font-weight: 700; letter-spacing: 0.06em; margin-top: 2px;'>
-                        AI EXECUTIVE SUITE
+                    <div style='font-size: 0.70rem; color: #4f46e5; font-weight: 700; letter-spacing: 0.06em;'>
+                        EXECUTIVE AI SUITE
                     </div>
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-    with h_col2:
-        if st.button("✕", key="btn_sidebar_close_x", help="Dismiss side panel"):
-            st.session_state["sidebar_collapsed"] = True
+    with sb_col2:
+        if st.button("✕", key="btn_close_sidebar_panel", help="Dismiss side panel"):
+            st.session_state["sidebar_dismissed"] = True
             st.rerun()
 
-    st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
     st.markdown("<div class='sidebar-section-title'>NAVIGATION WORKSPACES</div>", unsafe_allow_html=True)
 
-    # Navigation Menu
-    nav_options = [
-        "⚡ Executive Dashboard",
-        "📋 Task Management",
-        "💰 Financial Intelligence",
-        "🎯 Habit & Streaks",
-        "📄 Document Intelligence",
-        "🤖 AI Assistant & Voice",
-    ]
+    def on_nav_change():
+        st.session_state["selected_view"] = st.session_state["app_nav_radio"]
 
-    # Handle quick navigation override from dashboard cards
-    override_view = st.session_state.get("nav_override")
-    if override_view in ["🤖 AI Assistant", "🎙️ Voice Agent"]:
-        override_view = "🤖 AI Assistant & Voice"
-
-    if override_view in nav_options:
-        default_idx = nav_options.index(override_view)
-        st.session_state.pop("nav_override", None)
-    else:
-        default_idx = 0
-
-    nav_selection = st.radio(
+    st.radio(
         "Navigation",
-        options=nav_options,
-        index=default_idx,
+        options=NAV_OPTIONS,
+        index=current_index,
         label_visibility="collapsed",
-        key="main_nav_radio",
+        key="app_nav_radio",
+        on_change=on_nav_change,
     )
 
     st.markdown("<hr style='margin: 16px 0; border: none; border-top: 1px solid #e2e8f0;'>", unsafe_allow_html=True)
-
     st.markdown("<div class='sidebar-section-title'>INTELLIGENCE & SETTINGS</div>", unsafe_allow_html=True)
 
     # System & AI Configuration Drawer
@@ -216,16 +219,18 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-# 6. View Routing
-if nav_selection == "⚡ Executive Dashboard":
+# 7. View Routing
+active_view = st.session_state["selected_view"]
+
+if active_view == "⚡ Executive Dashboard":
     render_dashboard_view()
-elif nav_selection == "📋 Task Management":
+elif active_view == "📋 Task Management":
     render_tasks_view()
-elif nav_selection == "💰 Financial Intelligence":
+elif active_view == "💰 Financial Intelligence":
     render_expenses_view()
-elif nav_selection == "🎯 Habit & Streaks":
+elif active_view == "🎯 Habit & Streaks":
     render_habits_view()
-elif nav_selection == "📄 Document Intelligence":
+elif active_view == "📄 Document Intelligence":
     render_documents_view()
-elif nav_selection == "🤖 AI Assistant & Voice":
+elif active_view == "🤖 AI Assistant & Voice":
     render_assistant_view()
