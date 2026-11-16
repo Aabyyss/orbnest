@@ -1,11 +1,16 @@
 """
 AI-Powered Personal Command Center
 Main application entry point orchestrating sidebar navigation, custom styling,
-database lifecycle, and multi-view routing.
+database lifecycle, side panel dismiss/open toggling, and multi-view routing.
 """
 
 import os
 import streamlit as st
+import streamlit.components.v1 as components
+
+# Initialize session state for persistent side panel visibility
+if "sidebar_collapsed" not in st.session_state:
+    st.session_state["sidebar_collapsed"] = False
 
 # Configure wide-layout SaaS dashboard
 st.set_page_config(
@@ -33,36 +38,64 @@ init_db()
 # 2. Inject Custom SaaS Stylesheet
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
-# 3. Sidebar Navigation & Global Controls
-with st.sidebar:
-    # Modern Branded Header Card
+# 3. Dynamic Side Panel Dismiss / Collapse CSS injection
+if st.session_state["sidebar_collapsed"]:
     st.markdown(
         """
-        <div class="sidebar-header-card">
-            <div style="flex-shrink: 0;">
-                <img src="app/static/assets/logo.png" onerror="this.style.display='none'" style="width: 44px; height: 44px; border-radius: 10px; object-fit: cover;" />
-            </div>
-            <div>
-                <div style='font-size: 1.15rem; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; line-height: 1.2;'>
-                    Command Center
-                </div>
-                <div style='font-size: 0.72rem; color: #4f46e5; font-weight: 700; letter-spacing: 0.06em; margin-top: 2px;'>
-                    AI EXECUTIVE SUITE
-                </div>
-            </div>
-        </div>
+        <style>
+        section[data-testid="stSidebar"] {
+            display: none !important;
+        }
+        div[data-testid="collapsedControl"] {
+            display: block !important;
+            visibility: visible !important;
+        }
+        </style>
         """,
         unsafe_allow_html=True,
     )
 
-    # Sidebar Quick Dismiss Hint / Info Bar
-    dismiss_col1, dismiss_col2 = st.columns([0.75, 0.25])
-    with dismiss_col1:
-        st.caption("👈 Use arrow at top-left to collapse/expand")
-    with dismiss_col2:
-        if st.button("✕", help="Collapse or dismiss side panel instructions", key="sidebar_close_btn"):
-            st.toast("Tip: Click the ‹ arrow at the very top-left corner of the window anytime to collapse the sidebar for full-screen view!", icon="💡")
+# 4. Top Sticky Floating Action Bar for Side Panel Open / Dismiss
+top_bar_col1, top_bar_col2 = st.columns([0.88, 0.12])
+with top_bar_col2:
+    if st.session_state["sidebar_collapsed"]:
+        if st.button("📂 Open Side Panel", key="btn_open_sidebar_main", use_container_width=True, help="Show the left navigation side panel"):
+            st.session_state["sidebar_collapsed"] = False
+            st.rerun()
+    else:
+        if st.button("✕ Dismiss Panel", key="btn_dismiss_sidebar_main", use_container_width=True, help="Hide the side panel for full-width layout"):
+            st.session_state["sidebar_collapsed"] = True
+            st.rerun()
 
+# 5. Sidebar Navigation & Global Controls
+with st.sidebar:
+    # Modern Branded Header Card with Close / Dismiss Button
+    h_col1, h_col2 = st.columns([0.8, 0.2])
+    with h_col1:
+        st.markdown(
+            """
+            <div class="sidebar-header-card" style="margin-bottom: 0;">
+                <div style="flex-shrink: 0;">
+                    <img src="app/static/assets/logo.png" onerror="this.style.display='none'" style="width: 40px; height: 40px; border-radius: 10px; object-fit: cover;" />
+                </div>
+                <div>
+                    <div style='font-size: 1.1rem; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; line-height: 1.2;'>
+                        Command Center
+                    </div>
+                    <div style='font-size: 0.70rem; color: #4f46e5; font-weight: 700; letter-spacing: 0.06em; margin-top: 2px;'>
+                        AI EXECUTIVE SUITE
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with h_col2:
+        if st.button("✕", key="btn_sidebar_close_x", help="Dismiss side panel"):
+            st.session_state["sidebar_collapsed"] = True
+            st.rerun()
+
+    st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
     st.markdown("<div class='sidebar-section-title'>NAVIGATION WORKSPACES</div>", unsafe_allow_html=True)
 
     # Navigation Menu
@@ -77,13 +110,11 @@ with st.sidebar:
 
     # Handle quick navigation override from dashboard cards
     override_view = st.session_state.get("nav_override")
-    # Normalize legacy overrides
     if override_view in ["🤖 AI Assistant", "🎙️ Voice Agent"]:
         override_view = "🤖 AI Assistant & Voice"
 
     if override_view in nav_options:
         default_idx = nav_options.index(override_view)
-        # Clean up override so radio controls future clicks
         st.session_state.pop("nav_override", None)
     else:
         default_idx = 0
@@ -185,7 +216,7 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-# 4. View Routing
+# 6. View Routing
 if nav_selection == "⚡ Executive Dashboard":
     render_dashboard_view()
 elif nav_selection == "📋 Task Management":

@@ -45,10 +45,18 @@ html, body, [class*="css"], .stApp {
     background-attachment: fixed;
 }
 
-/* Clean Header and Watermarks */
+/* Clean Watermarks but keep native collapse header controls visible */
 #MainMenu {visibility: hidden;}
 footer {visibility: hidden;}
-header {visibility: hidden;}
+header {
+    background: transparent !important;
+}
+header button[data-testid="baseButton-headerNoPadding"],
+div[data-testid="collapsedControl"] {
+    visibility: visible !important;
+    display: flex !important;
+    z-index: 999999 !important;
+}
 
 /* Hero Banner Card - Vibrant Modern Gradient */
 .hero-glass-card {
