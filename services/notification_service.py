@@ -1,0 +1,132 @@
+"""
+Smart Notification & Proactive Alert Engine
+Scans tasks, financial thresholds, and habit compliance to produce
+real-time executive alerts and daily productivity briefings.
+"""
+
+from datetime import date, timedelta
+from typing import List, Dict, Any
+from services.task_service import get_overdue_tasks, get_upcoming_tasks, get_task_metrics
+from services.expense_service import get_financial_summary
+from services.habit_service import get_habits, get_habit_metrics
+from database.connection import db_session
+
+
+def get_active_notifications() -> List[Dict[str, Any]]:
+    """
+    Evaluates current system state and generates prioritized notifications.
+    
+    Notification Categories:
+        - 'danger': Urgent, Overdue items, Deficit spending
+        - 'warning': Approaching deadlines (today/tomorrow)
+        - 'info': Habit reminders for today
+        - 'success': Milestone achievements
+    """
+    notifications: List[Dict[str, Any]] = []
+    today_str = date.today().isoformat()
+    tomorrow_str = (date.today() + timedelta(days=1)).isoformat()
+
+    # 1. Overdue Tasks (Danger)
+    overdue_tasks = get_overdue_tasks()
+    if overdue_tasks:
+        count = len(overdue_tasks)
+        titles = ", ".join([f"'{t['title']}'" for t in overdue_tasks[:2]])
+        extra = f" and {count - 2} more" if count > 2 else ""
+        notifications.append({
+            "level": "danger",
+            "icon": "⚠️",
+            "title": f"{count} Overdue Task{'s' if count > 1 else ''}",
+            "message": f"Immediate action required on {titles}{extra}.",
+            "category": "Tasks",
+            "view": "Tasks",
+        })
+
+    # 2. Tasks Due Today / Tomorrow (Warning)
+    upcoming_tasks = get_upcoming_tasks(days_ahead=1)
+    due_today = [t for t in upcoming_tasks if t["due_date"] == today_str]
+    due_tomorrow = [t for t in upcoming_tasks if t["due_date"] == tomorrow_str]
+
+    if due_today:
+        notifications.append({
+            "level": "warning",
+            "icon": "⏰",
+            "title": f"{len(due_today)} Task{'s' if len(due_today) > 1 else ''} Due Today",
+            "message": f"Scheduled for completion today: {', '.join([t['title'] for t in due_today[:2]])}.",
+            "category": "Tasks",
+            "view": "Tasks",
+        })
+
+    if due_tomorrow:
+        notifications.append({
+            "level": "info",
+            "icon": "📅",
+            "title": f"{len(due_tomorrow)} Task{'s' if len(due_tomorrow) > 1 else ''} Due Tomorrow",
+            "message": f"Heads up for tomorrow: {', '.join([t['title'] for t in due_tomorrow[:2]])}.",
+            "category": "Tasks",
+            "view": "Tasks",
+        })
+
+    # 3. Habit Reminders (Info)
+    active_habits = get_habits(active_only=True)
+    if active_habits:
+        with db_session() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT habit_id FROM habit_logs WHERE date = ? AND completed_count > 0",
+                (today_str,),
+            )
+            completed_habit_ids = {r["habit_id"] for r in cursor.fetchall()}
+
+        pending_habits = [h for h in active_habits if h["id"] not in completed_habit_ids]
+        if pending_habits:
+            notifications.append({
+                "level": "info",
+                "icon": "🎯",
+                "title": f"{len(pending_habits)} Habit{'s' if len(pending_habits) > 1 else ''} Pending Today",
+                "message": f"Keep your streak alive! Pending: {', '.join([h['name'] for h in pending_habits[:3]])}.",
+                "category": "Habits",
+                "view": "Habits",
+            })
+        else:
+            notifications.append({
+                "level": "success",
+                "icon": "🌟",
+                "title": "All Daily Habits Completed!",
+                "message": "Outstanding discipline! You have completed 100% of your habits for today.",
+                "category": "Habits",
+                "view": "Habits",
+            })
+
+    # 4. Financial Spending Alert (Danger/Warning)
+    fin_summary = get_financial_summary()
+    if fin_summary["monthly_income"] > 0 and fin_summary["monthly_net"] < 0:
+        deficit = abs(fin_summary["monthly_net"])
+        notifications.append({
+            "level": "danger",
+            "icon": "💸",
+            "title": "Monthly Spending Deficit",
+            "message": f"Expenses exceed income by ${deficit:,.2f} for this month.",
+            "category": "Expenses",
+            "view": "Expenses",
+        })
+
+    return notifications
+
+
+def generate_daily_briefing() -> str:
+    """
+    Synthesizes a cohesive executive summary paragraph of the user's current day.
+    """
+    today_formatted = date.today().strftime("%A, %B %d, %Y")
+    task_metrics = get_task_metrics()
+    habit_metrics = get_habit_metrics()
+    fin_summary = get_financial_summary()
+
+    lines = [
+        f"**Executive Briefing for {today_formatted}**",
+        "",
+        f"- **Productivity**: You have **{task_metrics['active']} active tasks** ({task_metrics['due_today']} due today, {task_metrics['overdue']} overdue). Current completion rate is **{task_metrics['completion_rate']}%**.",
+        f"- **Habits & Discipline**: **{habit_metrics['completed_today']} of {habit_metrics['total_active']}** habits completed today ({habit_metrics['today_completion_rate']}%). Top active streak is **{habit_metrics['longest_current_streak']} days** ({habit_metrics['top_habit']}).",
+        f"- **Financial Snapshot**: Current month income is **${fin_summary['monthly_income']:,.2f}** vs expenses of **${fin_summary['monthly_expense']:,.2f}** (Net: **${fin_summary['monthly_net']:,.2f}**, Savings Rate: **{fin_summary['savings_rate']}%**).",
+    ]
+    return "\n".join(lines)
