@@ -62,7 +62,7 @@ def render_documents_view() -> None:
                     st.success(f"Successfully processed and indexed '{filename}' (Document #{doc_id})!")
                     st.rerun()
                 except Exception as exc:
-                    st.error(f"Failed to process document: {exc}")
+                    st.toast(f"Failed to process document: {exc}", icon="⚠️")
 
     if not docs:
         st.info("No documents uploaded yet. Upload a PDF or TXT file above to unlock document intelligence!")
@@ -87,7 +87,7 @@ def render_documents_view() -> None:
                     st.markdown(f"**📄 {d['filename']}** {type_badge}", unsafe_allow_html=True)
                     st.caption(f"Chunks: {d['chunk_count']} &bull; Size: {round(d['file_size']/1024, 1)} KB")
                 with d_col2:
-                    st.markdown(f"<span style='color: #94a3b8;'>Pages: <b>{d['page_count']}</b></span><br><span style='font-size: 0.8rem; color: #64748b;'>Uploaded: {d['uploaded_at'][:10]}</span>", unsafe_allow_html=True)
+                    st.markdown(f"<span style='color: #1c1712; font-weight: 600;'>Pages: <b>{d['page_count']}</b></span><br><span style='font-size: 0.8rem; color: #726556; font-weight: 500;'>Uploaded: {d['uploaded_at'][:10]}</span>", unsafe_allow_html=True)
                 with d_col3:
                     if st.button("👁️ View Text", key=f"view_doc_{d['id']}", use_container_width=True):
                         st.session_state["selected_doc_id"] = d["id"]

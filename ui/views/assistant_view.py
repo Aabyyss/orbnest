@@ -31,18 +31,18 @@ def render_assistant_view() -> None:
     with st.container():
         st.markdown(
             """
-            <div class="cmd-card" style="padding: 16px 20px; margin-bottom: 16px; border-left: 4px solid #4f46e5;">
+            <div class="cmd-card" style="padding: 18px 22px; margin-bottom: 16px; border-left: 4px solid #e67a1e;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <div style="font-size: 1rem; font-weight: 800; color: #0f172a;">
+                    <div style="font-size: 1.05rem; font-weight: 800; color: #1c1712;">
                         🎙️ Multilingual Voice & Action Studio
                     </div>
                     <div>
-                        <span class="badge badge-low">Urdu • سرائیکی • 한국어 • English</span>
+                        <span class="badge badge-low" style="background: #fdf2e9; color: #e67a1e; border: 1px solid #fed7aa;">Urdu • سرائیکی • 한국어 • English</span>
                     </div>
                 </div>
-                <div style="font-size: 0.85rem; color: #475569; margin-bottom: 12px;">
+                <div style="font-size: 0.88rem; color: #726556; margin-bottom: 12px; font-weight: 500;">
                     Click a preset chip below, record with the microphone, or type natural commands like:
-                    <br><code>"Add task review contract tomorrow"</code> &bull; <code>"Add expense 25 for lunch"</code> &bull; <code>"میرے کون سے کام رہ گئے ہیں"</code> &bull; <code>"میݙا خرچہ کتنا ہے"</code>.
+                    <br><code style="color: #e67a1e; background: #fff8f0; border: 1px solid #fed7aa;">"Add task review contract tomorrow"</code> &bull; <code style="color: #e67a1e; background: #fff8f0; border: 1px solid #fed7aa;">"Add expense 25 for lunch"</code> &bull; <code style="color: #e67a1e; background: #fff8f0; border: 1px solid #fed7aa;">"میرے کون سے کام رہ گئے ہیں"</code> &bull; <code style="color: #e67a1e; background: #fff8f0; border: 1px solid #fed7aa;">"میݙا خرچہ کتنا ہے"</code>.
                 </div>
             </div>
             """,
@@ -116,7 +116,7 @@ def render_assistant_view() -> None:
             clear_chat_history()
             st.rerun()
 
-    st.markdown("<hr style='margin: 12px 0; border: none; border-top: 1px solid #e2e8f0;'>", unsafe_allow_html=True)
+    st.markdown("<hr style='margin: 12px 0; border: none; border-top: 1px solid #eae3d7;'>", unsafe_allow_html=True)
 
     # 3. Retrieve Pending Prompt or Text Chat Input
     chat_text_input = st.chat_input("Enter a command, question, or task in English, Urdu, Saraiki, or Korean...")

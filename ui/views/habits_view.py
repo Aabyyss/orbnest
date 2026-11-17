@@ -69,14 +69,14 @@ def render_habits_view() -> None:
 
             if submit_habit:
                 if not h_name.strip():
-                    st.error("Habit name cannot be empty.")
+                    st.toast("Habit name cannot be empty.", icon="⚠️")
                 else:
                     try:
                         create_habit(name=h_name, description=h_desc, frequency=h_freq, target_count=h_target)
-                        st.success(f"Habit '{h_name}' established successfully!")
+                        st.toast(f"Habit '{h_name}' established successfully!", icon="🌱")
                         st.rerun()
                     except Exception as exc:
-                        st.error(f"Error creating habit: {exc}")
+                        st.toast(f"Could not establish habit: {exc}", icon="⚠️")
 
     # 3. 7-Day Performance Matrix with Interactive Check-in
     st.markdown("### 📅 7-Day Interactive Matrix")
@@ -96,9 +96,9 @@ def render_habits_view() -> None:
     for i in range(7):
         with header_cols[i + 1]:
             is_today = (i == 6)
-            today_tag = " <span style='color: #38bdf8;'>●</span>" if is_today else ""
+            today_tag = " <span style='color: #e67a1e;'>●</span>" if is_today else ""
             st.markdown(
-                f"<div style='text-align: center; font-size: 0.82rem;'><b>{day_names[i]}</b>{today_tag}<br><span style='color: #64748b;'>{dates[i][5:]}</span></div>",
+                f"<div style='text-align: center; font-size: 0.82rem;'><b>{day_names[i]}</b>{today_tag}<br><span style='color: #726556; font-weight: 600;'>{dates[i][5:]}</span></div>",
                 unsafe_allow_html=True,
             )
     with header_cols[8]:
@@ -106,7 +106,7 @@ def render_habits_view() -> None:
     with header_cols[9]:
         st.markdown("<div style='text-align: center;'><b>Manage</b></div>", unsafe_allow_html=True)
 
-    st.markdown("<hr style='margin: 6px 0; border-color: rgba(255,255,255,0.08);'>", unsafe_allow_html=True)
+    st.markdown("<hr style='margin: 6px 0; border-color: #eae3d7;'>", unsafe_allow_html=True)
 
     # Habit Matrix Rows
     for habit in matrix["habits"]:
@@ -134,7 +134,7 @@ def render_habits_view() -> None:
 
             with row_cols[8]:
                 st.markdown(
-                    f"<div style='text-align: center; padding-top: 6px;'><span class='badge badge-low'>🔥 {habit['current_streak']}d</span></div>",
+                    f"<div style='text-align: center; padding-top: 6px;'><span class='badge' style='background: #fdf2e9; color: #e67a1e; font-weight: 800; border: 1px solid #fed7aa; padding: 4px 8px; border-radius: 999px;'>🔥 {habit['current_streak']}d</span></div>",
                     unsafe_allow_html=True,
                 )
 
@@ -143,4 +143,4 @@ def render_habits_view() -> None:
                     delete_habit(habit["id"])
                     st.rerun()
 
-            st.markdown("<hr style='margin: 4px 0; border-color: rgba(255,255,255,0.04);'>", unsafe_allow_html=True)
+            st.markdown("<hr style='margin: 4px 0; border-color: #f1ece4;'>", unsafe_allow_html=True)

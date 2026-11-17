@@ -10,11 +10,10 @@ from pathlib import Path
 import streamlit as st
 from ui.components import render_hero_banner, render_metric_card, render_alert_banner, get_priority_badge_html
 from services.task_service import get_task_metrics, get_all_tasks, mark_task_status
-from services.expense_service import get_financial_summary, get_monthly_trends
-from services.habit_service import get_habit_metrics, get_habits, toggle_habit_log
+from services.expense_service import get_financial_summary
+from services.habit_service import get_habit_metrics, get_habits, toggle_habit_log, get_weekly_matrix
 from services.notification_service import get_active_notifications, generate_daily_briefing
-from services.analytics_service import build_income_vs_expense_chart, build_productivity_gauge
-from database.connection import db_session
+from services.analytics_service import build_productivity_gauge
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -29,16 +28,19 @@ def render_dashboard_view() -> None:
     )
 
     # 2. Proactive Smart Notifications
-    notifications = get_active_notifications()
-    if notifications:
-        with st.container():
-            for notif in notifications[:3]:
-                render_alert_banner(
-                    level=notif["level"],
-                    icon=notif["icon"],
-                    title=notif["title"],
-                    message=notif["message"],
-                )
+    try:
+        notifications = get_active_notifications()
+        if notifications:
+            with st.container():
+                for notif in notifications[:3]:
+                    render_alert_banner(
+                        level=notif["level"],
+                        icon=notif["icon"],
+                        title=notif["title"],
+                        message=notif["message"],
+                    )
+    except Exception:
+        pass  # Silently skip if notification service has issues
 
     st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
 
@@ -221,35 +223,59 @@ def render_dashboard_view() -> None:
 
     st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
 
-    # 5. Live Operations Center: Trends, Tasks & Habits
-    left_col, right_col = st.columns([1.4, 1.0])
-
-    with left_col:
-        st.markdown("### 📊 Cash Flow Trends (Last 6 Months)")
-        trends = get_monthly_trends(months_back=6)
-        st.plotly_chart(build_income_vs_expense_chart(trends), use_container_width=True)
-
-    with right_col:
+    # 5. Execution Health Gauge & Operational Velocity (Extej & Abron Studio Inspired)
+    gauge_col, pulse_col = st.columns([1, 1])
+    with gauge_col:
         st.markdown("### ⚡ Execution & Health Gauge")
         st.plotly_chart(build_productivity_gauge(task_metrics["completion_rate"]), use_container_width=True)
 
-    st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)
+    with pulse_col:
+        st.markdown("### 📊 Operational Velocity")
+        st.markdown(
+            f"""
+            <div class="cmd-card" style="padding: 22px 24px; min-height: 240px; display: flex; flex-direction: column; justify-content: space-between; border-left: 5px solid #e67a1e !important;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #726556;">Command Status</span>
+                    <span class="badge badge-completed">● Live &amp; Synced</span>
+                </div>
+                <div style="display: flex; gap: 14px; margin: 12px 0;">
+                    <div style="flex: 1; background: #f7f4ee; border: 1.5px solid #eae3d7; border-radius: 14px; padding: 12px 14px;">
+                        <div style="font-size: 0.72rem; color: #726556; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Tasks Velocity</div>
+                        <div style="font-size: 1.45rem; font-weight: 850; color: #1c1712; margin-top: 2px;">{task_metrics['completed']} / {task_metrics['active'] + task_metrics['completed']}</div>
+                        <div style="font-size: 0.76rem; color: #2e7d5b; font-weight: 750; margin-top: 2px;">{task_metrics['completion_rate']}% Completion</div>
+                    </div>
+                    <div style="flex: 1; background: #f7f4ee; border: 1.5px solid #eae3d7; border-radius: 14px; padding: 12px 14px;">
+                        <div style="font-size: 0.72rem; color: #726556; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Habit Leader</div>
+                        <div style="font-size: 1.45rem; font-weight: 850; color: #1c1712; margin-top: 2px;">{habit_metrics['longest_current_streak']}d</div>
+                        <div style="font-size: 0.76rem; color: #e67a1e; font-weight: 750; margin-top: 2px;">{habit_metrics['top_habit'][:16]}</div>
+                    </div>
+                </div>
+                <div style="font-size: 0.84rem; color: #4a3e33; line-height: 1.45; background: #fffdfa; border: 1px dashed #d8cec0; border-radius: 10px; padding: 8px 12px;">
+                    💡 <b>Executive Pulse:</b> You have <b>{task_metrics['active']} active commitments</b> ({task_metrics['overdue']} overdue) with a <b>{fin_summary['savings_rate']}% monthly savings rate</b>.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     # 6. Urgent Task Watchlist & Today's Habit Matrix
     bot_col1, bot_col2 = st.columns([1.2, 1.0])
 
     with bot_col1:
         st.markdown("### ⏳ High Priority & Overdue Deliverables")
-        urgent_tasks = get_all_tasks(priority="Urgent") + get_all_tasks(priority="High")
-        active_urgent = [t for t in urgent_tasks if t["status"] != "Completed"][:5]
+        try:
+            urgent_tasks = get_all_tasks(priority="Urgent") + get_all_tasks(priority="High")
+            active_urgent = [t for t in urgent_tasks if t["status"] != "Completed"][:5]
+        except Exception:
+            active_urgent = []
 
         if not active_urgent:
             st.markdown(
                 """
                 <div class="cmd-card" style="text-align: center; padding: 24px;">
                     <div style="font-size: 1.5rem; margin-bottom: 6px;">🎉</div>
-                    <div style="font-weight: 700; color: #0f172a;">Zero Urgent Fire Drills!</div>
-                    <div style="color: #64748b; font-size: 0.85rem;">All critical deliverables are completed or on track.</div>
+                    <div style="font-weight: 800; color: #1c1712;">Zero Urgent Fire Drills!</div>
+                    <div style="color: #726556; font-size: 0.85rem;">All critical deliverables are completed or on track.</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -258,14 +284,15 @@ def render_dashboard_view() -> None:
             for t in active_urgent:
                 overdue_mark = "⚠️ OVERDUE" if t["is_overdue"] else f"Due: {t['due_date']}"
                 badge_p = get_priority_badge_html(t["priority"])
+                border_c = "#c04848" if t["is_overdue"] else "#e67a1e"
                 st.markdown(
                     f"""
-                    <div class="task-row {'task-overdue' if t['is_overdue'] else ''}" style="display: flex; justify-content: space-between; align-items: center;">
+                    <div class="cmd-card" style="padding: 14px 18px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; border-left: 5px solid {border_c} !important;">
                         <div>
-                            <span style="font-weight: 700; color: #0f172a; font-size: 0.95rem;">{t['title']}</span>
+                            <span style="font-weight: 800; color: #1c1712; font-size: 0.98rem;">{t['title']}</span>
                             <span style="margin-left: 8px;">{badge_p}</span>
                         </div>
-                        <div style="font-size: 0.8rem; font-weight: 600; color: {'#e11d48' if t['is_overdue'] else '#64748b'};">
+                        <div style="font-size: 0.82rem; font-weight: 700; color: {'#8c1d1d' if t['is_overdue'] else '#726556'};">
                             {overdue_mark}
                         </div>
                     </div>
@@ -275,19 +302,43 @@ def render_dashboard_view() -> None:
 
     with bot_col2:
         st.markdown("### 🎯 Today's Habit Check-in")
-        habits = get_habits(active_only=True)
-        if not habits:
-            st.info("No active habits created yet. Set up daily habits in the Habit Tracker!")
+        try:
+            matrix = get_weekly_matrix()
+            habits_data = matrix.get("habits", [])
+        except Exception:
+            habits_data = []
+
+        if not habits_data:
+            st.caption("No active habits created yet. Set up daily habits in the Habit Tracker!")
         else:
             today_iso = date.today().isoformat()
-            for h in habits[:5]:
-                h_col_a, h_col_b = st.columns([0.75, 0.25])
-                with h_col_a:
-                    st.markdown(f"**{h['name']}**")
-                    st.caption(f"Target: {h['target_count']}x &bull; Streak: {h['streak']} days")
-                with h_col_b:
-                    is_done = (h["today_count"] >= h["target_count"])
-                    btn_label = "✅ Done" if is_done else "⭕ Log"
-                    if st.button(btn_label, key=f"dash_habit_{h['id']}", use_container_width=True):
-                        toggle_habit_log(h["id"], today_iso, target_count=h["target_count"])
+            for h in habits_data[:5]:
+                is_done = h["history"][-1] if h.get("history") else False
+                streak = h.get("current_streak", 0)
+                h_name = h.get("name", "Habit")
+                h_id = h.get("id")
+
+                border_color = "#2e7d5b" if is_done else "#e67a1e"
+                status_text = "Done Today" if is_done else "Pending"
+
+                with st.container():
+                    st.markdown(
+                        f"""
+                        <div class="cmd-card" style="border-left: 5px solid {border_color} !important; padding: 14px 18px; margin-bottom: 10px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <div style="font-weight: 800; color: #1c1712; font-size: 0.98rem;">{h_name}</div>
+                                    <div style="font-size: 0.80rem; color: #726556; margin-top: 4px;">
+                                        🔥 Streak: <b>{streak} days</b> &bull; Status: <b style="color: {'#14532d' if is_done else '#8c400d'};">{status_text}</b>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    btn_label = f"↩️ Undo Check-in" if is_done else f"✅ Mark Done for Today"
+                    btn_type = "secondary" if is_done else "primary"
+                    if st.button(btn_label, key=f"dash_habit_{h_id}", use_container_width=True, type=btn_type):
+                        toggle_habit_log(h_id, today_iso)
                         st.rerun()

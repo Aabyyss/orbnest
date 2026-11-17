@@ -8,18 +8,18 @@ from typing import List, Dict, Any
 import plotly.graph_objects as go
 import plotly.express as px
 
-# Theme Constants for Aesthetic Light Theme
+# Theme Constants for Extej & Abron Studio Warm Cream Palette
 PLOT_BG_COLOR = "rgba(0,0,0,0)"
 PAPER_BG_COLOR = "rgba(0,0,0,0)"
-FONT_COLOR = "#334155"  # Slate 700 - high contrast & readable
-GRID_COLOR = "rgba(203, 213, 225, 0.4)"  # Slate 300 subtle grid
+FONT_COLOR = "#1c1712"  # Ultra-high contrast deep espresso charcoal
+GRID_COLOR = "rgba(234, 227, 215, 0.6)"  # Subtle architectural grid
 
-PALETTE_PRIMARY = "#4f46e5"   # Indigo 600
-PALETTE_SUCCESS = "#059669"   # Emerald 600
-PALETTE_WARNING = "#d97706"   # Amber 600
-PALETTE_DANGER = "#e11d48"    # Rose 600
-PALETTE_ACCENT = "#7c3aed"    # Violet 600
-PALETTE_SKY = "#0284c7"       # Sky 600
+PALETTE_PRIMARY = "#e67a1e"   # Glowing Extej Amber/Caramel
+PALETTE_SUCCESS = "#2e7d5b"   # Architectural Sage Emerald
+PALETTE_WARNING = "#e67a1e"   # Warm Amber
+PALETTE_DANGER = "#c04848"    # Terracotta Crimson
+PALETTE_ACCENT = "#7c4d99"    # Warm Plum
+PALETTE_SKY = "#2b7da8"       # Deep Steel Teal
 
 
 def _apply_theme(fig: go.Figure, height: int = 320) -> go.Figure:
@@ -113,16 +113,16 @@ def build_productivity_gauge(completion_rate: float) -> go.Figure:
     fig = go.Figure(go.Indicator(
         mode="gauge+number",
         value=completion_rate,
-        number={"suffix": "%", "font": {"size": 32, "color": "#0f172a"}},
+        number={"suffix": "%", "font": {"size": 36, "color": "#1c1712", "family": "Plus Jakarta Sans"}},
         gauge={
             "axis": {"range": [0, 100], "tickwidth": 1, "tickcolor": FONT_COLOR},
             "bar": {"color": PALETTE_PRIMARY},
-            "bgcolor": "rgba(226, 232, 240, 0.5)",
+            "bgcolor": "rgba(234, 227, 215, 0.5)",
             "borderwidth": 0,
             "steps": [
-                {"range": [0, 40], "color": "rgba(225, 29, 72, 0.15)"},
-                {"range": [40, 75], "color": "rgba(217, 119, 6, 0.15)"},
-                {"range": [75, 100], "color": "rgba(5, 150, 105, 0.15)"},
+                {"range": [0, 40], "color": "rgba(192, 72, 72, 0.18)"},
+                {"range": [40, 75], "color": "rgba(230, 122, 30, 0.18)"},
+                {"range": [75, 100], "color": "rgba(46, 125, 91, 0.18)"},
             ],
         },
     ))

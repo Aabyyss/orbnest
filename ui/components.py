@@ -33,19 +33,19 @@ def render_hero_banner(
         <div class="hero-glass-card">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
                 <div>
-                    <div style="font-size: 0.85rem; font-weight: 750; color: #38bdf8; letter-spacing: 0.08em; text-transform: uppercase;">
+                    <div style="font-size: 0.85rem; font-weight: 800; color: #f08c28; letter-spacing: 0.09em; text-transform: uppercase;">
                         {greeting}, Commander
                     </div>
-                    <h1 style="color: #ffffff; font-size: 2rem; font-weight: 800; margin: 4px 0 6px 0; letter-spacing: -0.02em;">
+                    <h1 style="color: #ffffff; font-size: 2.05rem; font-weight: 850; margin: 4px 0 6px 0; letter-spacing: -0.02em;">
                         {title} {badge_html}
                     </h1>
-                    <p style="color: #cbd5e1; font-size: 0.95rem; margin: 0;">
+                    <p style="color: #f7eed8; font-size: 0.95rem; margin: 0; line-height: 1.5;">
                         {subtitle}
                     </p>
                 </div>
-                <div style="text-align: right; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 16px;">
-                    <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; font-weight: 700;">Local Time</div>
-                    <div style="font-size: 0.92rem; font-weight: 600; color: #f8fafc; font-family: 'JetBrains Mono', monospace; margin-top: 2px;">
+                <div style="text-align: right; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); border-radius: 14px; padding: 12px 18px;">
+                    <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em; color: #d8cec0; font-weight: 750;">Local Time</div>
+                    <div style="font-size: 0.94rem; font-weight: 650; color: #ffffff; font-family: 'JetBrains Mono', monospace; margin-top: 3px;">
                         {now_str}
                     </div>
                 </div>
@@ -65,7 +65,7 @@ def render_header(title: str, subtitle: str, badge: str = "Live") -> None:
             <h1 style="color: #ffffff; font-size: 1.7rem; font-weight: 800; margin: 0; letter-spacing: -0.02em;">
                 {title} {badge_html}
             </h1>
-            <p style="color: #cbd5e1; font-size: 0.9rem; margin-top: 4px; margin-bottom: 0;">
+            <p style="color: #f7eed8; font-size: 0.92rem; margin-top: 4px; margin-bottom: 0;">
                 {subtitle}
             </p>
         </div>

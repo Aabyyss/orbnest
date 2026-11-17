@@ -74,16 +74,16 @@ def render_expenses_view() -> None:
     income = fin["monthly_income"]
     expense = fin["monthly_expense"]
     spent_pct = min(round((expense / income * 100) if income > 0 else (100 if expense > 0 else 0)), 100)
-    bar_color = "#10b981" if spent_pct < 70 else ("#f59e0b" if spent_pct < 90 else "#f43f5e")
+    bar_color = "#2e7d5b" if spent_pct < 70 else ("#e67a1e" if spent_pct < 90 else "#c04848")
 
     st.markdown(
         f"""
         <div style="margin: 16px 0 14px 0;">
-            <div style="display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px;">
-                <span style="color: #94a3b8;">Monthly Budget Consumption</span>
-                <span style="color: {bar_color};">{spent_pct}% of Income Spent</span>
+            <div style="display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 700; margin-bottom: 6px;">
+                <span style="color: #726556;">Monthly Budget Consumption</span>
+                <span style="color: {bar_color}; font-weight: 800;">{spent_pct}% of Income Spent</span>
             </div>
-            <div style="background: rgba(255,255,255,0.08); border-radius: 8px; height: 10px; overflow: hidden;">
+            <div style="background: #eae3d7; border-radius: 8px; height: 10px; overflow: hidden;">
                 <div style="background: {bar_color}; width: {spent_pct}%; height: 100%; border-radius: 8px; transition: width 0.3s ease;"></div>
             </div>
         </div>
@@ -123,8 +123,8 @@ def render_expenses_view() -> None:
                     )
                     st.success(f"Recorded ${amount_val:,.2f} under {selected_cat} successfully!")
                     st.rerun()
-                except Exception as exc:
-                    st.error(f"Failed to record transaction: {exc}")
+                except Exception:
+                    st.toast("Could not record transaction. Please check your inputs.", icon="⚠️")
 
     # 4. Visual Analytics Section
     st.markdown("### 📈 Spending Analytics & Distribution")
@@ -165,7 +165,7 @@ def render_expenses_view() -> None:
     # Render interactive ledger list
     for t in transactions:
         is_income = (t["type"] == "Income")
-        color_style = "color: #10b981;" if is_income else "color: #f43f5e;"
+        color_style = "color: #2e7d5b;" if is_income else "color: #c04848;"
         prefix = "+" if is_income else "-"
         cat_icon = CATEGORY_ICONS.get(t["category"], "📦")
 

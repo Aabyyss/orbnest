@@ -1,7 +1,8 @@
 """
 Tasks View
-Full-featured task management board with deadline tracking, priority tagging,
-visual progress indicators, and interactive CRUD operations.
+Full-featured, intuitive, and clean task management board.
+Optimized for high readability in Light Theme with instant quick-add,
+status tabs, clear labels, and action buttons.
 """
 
 from datetime import date, timedelta
@@ -15,172 +16,189 @@ from services.task_service import (
     delete_task,
     get_task_metrics,
 )
-from config.settings import TASK_PRIORITIES, TASK_STATUSES
+from config.settings import TASK_PRIORITIES
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 
 def render_tasks_view() -> None:
-    """Renders the comprehensive task management interface."""
+    """Renders the simplified, clear, and high-readability task interface."""
     render_header(
-        title="📋 Task & Priority Manager",
-        subtitle="Organize, schedule, and execute your commitments with deadline intelligence",
+        title="📋 Task Manager",
+        subtitle="Track commitments with clear priorities, deadlines, and one-click completion",
         badge="Productivity",
     )
 
-    # 1. Top Statistics Row
+    # 1. Top Metrics Summary Row
     metrics = get_task_metrics()
-    c1, c2, c3, c4, c5 = st.columns(5)
+    c1, c2, c3, c4 = st.columns(4)
     with c1:
-        render_metric_card("Total Tasks", str(metrics["total"]), color="sky")
+        render_metric_card("Active Tasks", str(metrics["active"]), color="sky")
     with c2:
-        render_metric_card("Pending", str(metrics["pending"]), color="amber")
-    with c3:
-        render_metric_card("In Progress", str(metrics["in_progress"]), color="violet")
-    with c4:
         render_metric_card("Completed", str(metrics["completed"]), color="emerald")
-    with c5:
-        overdue_cnt = metrics["overdue"]
-        render_metric_card("Overdue", str(overdue_cnt), color="rose" if overdue_cnt > 0 else "emerald")
+    with c3:
+        render_metric_card("Overdue", str(metrics["overdue"]), color="rose" if metrics["overdue"] > 0 else "emerald")
+    with c4:
+        render_metric_card("Completion Rate", f"{metrics['completion_rate']}%", color="violet")
 
-    # 2. Visual Progress Bar
-    rate = metrics["completion_rate"]
-    st.markdown(
-        f"""
-        <div style="margin: 16px 0 12px 0;">
-            <div style="display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px;">
-                <span style="color: #94a3b8;">Overall Execution Progress</span>
-                <span style="color: #38bdf8;">{rate}% Completed</span>
-            </div>
-            <div style="background: rgba(255,255,255,0.08); border-radius: 8px; height: 10px; overflow: hidden;">
-                <div style="background: linear-gradient(90deg, #38bdf8 0%, #10b981 100%); width: {rate}%; height: 100%; border-radius: 8px; transition: width 0.3s ease;"></div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
 
-    # 3. Add New Task Expander Form
-    with st.expander("➕ Create New Task", expanded=False):
-        with st.form("create_task_form", clear_on_submit=True):
-            f_col1, f_col2, f_col3 = st.columns([2, 1, 1])
-            with f_col1:
-                new_title = st.text_input("Task Title *", placeholder="e.g. Finalize Q4 strategic review")
-            with f_col2:
-                new_priority = st.selectbox("Priority *", TASK_PRIORITIES, index=1)
-            with f_col3:
-                new_due_date = st.date_input("Due Date *", value=date.today() + timedelta(days=1))
-            
-            new_desc = st.text_area("Description / Notes (Optional)", placeholder="Context, reference links, or checklist items...")
-            
-            submit_btn = st.form_submit_button("🚀 Add Task", use_container_width=True)
-            if submit_btn:
+    # 2. Simple Quick Add Task Bar (Right at the top, easy to use)
+    with st.container():
+        st.markdown(
+            """
+            <div class="cmd-card" style="padding: 18px 22px; margin-bottom: 18px; border-left: 5px solid #e67a1e;">
+                <div style="font-size: 1.08rem; font-weight: 850; color: #1c1712; margin-bottom: 4px;">
+                    ➕ Quick Add Task
+                </div>
+                <div style="font-size: 0.85rem; color: #4a3e33;">
+                    Type your task title, pick a priority and due date, then press Enter or click Add.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        with st.form("quick_add_task_form", clear_on_submit=True):
+            f1, f2, f3, f4 = st.columns([2.5, 1, 1, 0.8])
+            with f1:
+                new_title = st.text_input("Task Title", placeholder="e.g. Finish client proposal or call accountant", label_visibility="collapsed")
+            with f2:
+                new_priority = st.selectbox("Priority", TASK_PRIORITIES, index=1, label_visibility="collapsed")
+            with f3:
+                new_due_date = st.date_input("Due Date", value=date.today() + timedelta(days=1), label_visibility="collapsed")
+            with f4:
+                submit_quick = st.form_submit_button("➕ Add", use_container_width=True, type="primary")
+
+            if submit_quick:
                 if not new_title.strip():
-                    st.error("Task title cannot be empty.")
+                    # Silently ignore empty submissions
+                    pass
                 else:
                     try:
                         create_task(
-                            title=new_title,
+                            title=new_title.strip(),
                             priority=new_priority,
                             due_date=new_due_date.strftime("%Y-%m-%d"),
-                            description=new_desc,
+                            description="",
                         )
-                        st.success(f"Task '{new_title}' created successfully!")
+                        st.toast(f"Task '{new_title}' created successfully!", icon="✅")
                         st.rerun()
-                    except Exception as exc:
-                        st.error(f"Error creating task: {exc}")
+                    except Exception:
+                        st.toast("Could not create task. Please try again.", icon="⚠️")
 
-    # 4. Filter & Search Toolbar
-    st.markdown("### 🔍 Filter & Search")
-    ctrl_c1, ctrl_c2, ctrl_c3, ctrl_c4 = st.columns([1.5, 1, 1, 1])
-    with ctrl_c1:
-        search_query = st.text_input("Search tasks...", placeholder="Search keywords...", label_visibility="collapsed")
-    with ctrl_c2:
-        filter_status = st.selectbox("Status", ["All", "Pending", "In Progress", "Completed"], index=0)
-    with ctrl_c3:
-        filter_priority = st.selectbox("Priority", ["All"] + TASK_PRIORITIES, index=0)
-    with ctrl_c4:
+    # 3. Search & Sort Toolbar
+    st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+    t_c1, t_c2, t_c3 = st.columns([2.5, 1, 1])
+    with t_c1:
+        search_query = st.text_input("Search keywords...", placeholder="Search keywords...", label_visibility="collapsed")
+    with t_c2:
+        status_filter = st.selectbox("Status", ["All", "Pending", "Completed"], index=0)
+    with t_c3:
         sort_by = st.selectbox("Sort By", ["due_date ASC", "priority DESC", "created_at DESC"], index=0)
 
-    # Fetch tasks matching filters
-    tasks = get_all_tasks(
-        status=filter_status,
-        priority=filter_priority,
-        search=search_query,
-        sort_by=sort_by,
-    )
+    st.markdown(f"<div style='font-size: 0.85rem; color: #475569; margin: 4px 0 12px 0;'></div>", unsafe_allow_html=True)
 
-    st.markdown(f"**Found {len(tasks)} tasks**")
-    if not tasks:
-        st.info("No tasks found matching your filters. Create a new task above!")
-        return
+    # 4. Task List
+    def render_task_list(status_filter_val: str):
+        try:
+            tasks = get_all_tasks(
+                status=status_filter_val,
+                search=search_query,
+                sort_by=sort_by,
+            )
+        except Exception:
+            tasks = []
 
-    # 5. Render Individual Task Cards
-    for task in tasks:
-        is_overdue = task["is_overdue"]
-        is_completed = (task["status"] == "Completed")
-        
-        # Border accent based on priority
-        prio_color = {
-            "Urgent": "#f43f5e",
-            "High": "#fb923c",
-            "Medium": "#fbbf24",
-            "Low": "#38bdf8",
-        }.get(task["priority"], "#38bdf8")
-        
-        card_border = "#f43f5e" if is_overdue else (prio_color if not is_completed else "#10b981")
-
-        with st.container():
+        if not tasks:
             st.markdown(
-                f"""
-                <div class="cmd-card" style="border-left: 4px solid {card_border}; padding: 14px 18px; margin-bottom: 10px;">
+                """
+                <div style="text-align: center; padding: 32px 16px; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 12px; margin: 12px 0;">
+                    <div style="font-size: 2rem; margin-bottom: 6px;">📭</div>
+                    <div style="font-size: 1.1rem; font-weight: 700; color: #0f172a;">No tasks found</div>
+                    <div style="font-size: 0.88rem; color: #64748b;">Add a new task using the Quick Add form above.</div>
+                </div>
                 """,
                 unsafe_allow_html=True,
             )
-            t_col1, t_col2, t_col3, t_col4 = st.columns([0.48, 0.22, 0.18, 0.12])
+            return
 
-            with t_col1:
-                p_badge = get_priority_badge_html(task["priority"])
-                s_badge = get_status_badge_html(task["status"])
-                overdue_marker = " <span style='color: #f43f5e; font-weight: 700;'>⚠️ OVERDUE</span>" if is_overdue else ""
-                strike_open = "<s>" if is_completed else ""
-                strike_close = "</s>" if is_completed else ""
+        st.caption(f"Found {len(tasks)} task(s)")
 
+        for task in tasks:
+            is_overdue = task["is_overdue"]
+            is_completed = (task["status"] == "Completed")
+
+            prio_color = {
+                "Urgent": "#c04848",
+                "High": "#e67a1e",
+                "Medium": "#c89524",
+                "Low": "#2b7da8",
+            }.get(task["priority"], "#2b7da8")
+
+            border_accent = "#c04848" if is_overdue else (prio_color if not is_completed else "#2e7d5b")
+
+            with st.container():
                 st.markdown(
                     f"""
-                    <div>
-                        <span style='font-size: 1.05rem; font-weight: 700; color: #f8fafc;'>{strike_open}{task['title']}{strike_close}</span>
-                        {p_badge} {s_badge}{overdue_marker}
-                    </div>
+                    <div class="cmd-card" style="border-left: 5px solid {border_accent} !important; padding: 16px 20px; margin-bottom: 10px; background: #ffffff !important;">
                     """,
                     unsafe_allow_html=True,
                 )
-                if task["description"]:
-                    st.markdown(f"<div style='color: #94a3b8; font-size: 0.85rem; margin-top: 4px;'>{task['description']}</div>", unsafe_allow_html=True)
 
-            with t_col2:
-                due_color = "#f43f5e" if is_overdue else "#94a3b8"
-                st.markdown(
-                    f"<div style='font-size: 0.85rem; color: {due_color};'>📅 Due: <b>{task['due_date']}</b></div>",
-                    unsafe_allow_html=True,
-                )
-                if task["completed_at"]:
-                    st.caption(f"Done: {task['completed_at'][:10]}")
+                col_info, col_due, col_action, col_delete = st.columns([0.48, 0.22, 0.18, 0.12])
 
-            with t_col3:
-                # Fast 1-click status toggle button
-                if is_completed:
-                    if st.button("↻ Reopen", key=f"reopen_{task['id']}", use_container_width=True):
-                        mark_task_status(task["id"], "Pending")
+                with col_info:
+                    p_badge = get_priority_badge_html(task["priority"])
+                    s_badge = get_status_badge_html(task["status"])
+                    overdue_marker = " <span style='color: #c04848; font-weight: 850; font-size: 0.82rem;'>⚠️ OVERDUE</span>" if is_overdue else ""
+
+                    title_style = "text-decoration: line-through; color: #726556;" if is_completed else "color: #1c1712; font-weight: 850;"
+
+                    st.markdown(
+                        f"""
+                        <div>
+                            <span style='font-size: 1.12rem; line-height: 1.4; {title_style}'>
+                                {task['title']}
+                            </span>
+                            <div style='margin-top: 6px;'>
+                                {p_badge} {s_badge}{overdue_marker}
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    if task["description"]:
+                        st.markdown(f"<div style='color: #4a3e33; font-size: 0.88rem; margin-top: 6px;'>{task['description']}</div>", unsafe_allow_html=True)
+
+                with col_due:
+                    due_color = "#c04848" if is_overdue else "#4a3e33"
+                    st.markdown(
+                        f"""
+                        <div style='font-size: 0.90rem; color: {due_color}; padding-top: 4px; font-weight: 700;'>
+                            📅 Due: <b>{task['due_date']}</b>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    if task["completed_at"]:
+                        st.caption(f"Done: {task['completed_at'][:10]}")
+
+                with col_action:
+                    if is_completed:
+                        if st.button("↻ Reopen", key=f"reopen_{task['id']}", use_container_width=True):
+                            mark_task_status(task["id"], "Pending")
+                            st.rerun()
+                    else:
+                        if st.button("✓ Complete", key=f"complete_{task['id']}", use_container_width=True):
+                            mark_task_status(task["id"], "Completed")
+                            st.rerun()
+
+                with col_delete:
+                    if st.button("🗑️", key=f"del_task_{task['id']}", help="Delete this task", use_container_width=True):
+                        delete_task(task["id"])
                         st.rerun()
-                else:
-                    if st.button("✓ Complete", key=f"complete_{task['id']}", use_container_width=True):
-                        mark_task_status(task["id"], "Completed")
-                        st.rerun()
 
-            with t_col4:
-                if st.button("🗑️", key=f"del_task_{task['id']}", help="Delete this task", use_container_width=True):
-                    delete_task(task["id"])
-                    st.rerun()
+                st.markdown("</div>", unsafe_allow_html=True)
 
-            st.markdown("</div>", unsafe_allow_html=True)
+    render_task_list(status_filter)
