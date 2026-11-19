@@ -156,6 +156,9 @@ def render_voice_view() -> None:
         lang_badge = f"<span class='badge badge-low'>{lang_meta['flag']} {lang_meta['name']}</span>"
 
         direction_style = "direction: rtl; text-align: right; font-size: 1.15rem; line-height: 1.8;" if resp_lang in ["ur", "skr"] else "font-size: 1.05rem;"
+        # Inline the reply so an empty or multi-paragraph answer cannot leave a
+        # whitespace-only line, which would end the HTML block and print raw markup.
+        resp_html = "<br>".join(str(resp_text or "").replace("\r\n", "\n").split("\n")).strip()
 
         st.markdown(
             f"""
@@ -164,9 +167,7 @@ def render_voice_view() -> None:
                     <strong>Query:</strong> <em>"{last_q}"</em>
                     <span style='float: right;'>{lang_badge}</span>
                 </div>
-                <div style='background: rgba(0,0,0,0.3); border-radius: 10px; padding: 16px 20px; margin-top: 8px; {direction_style}'>
-                    {resp_text}
-                </div>
+                <div style='background: rgba(0,0,0,0.3); border-radius: 10px; padding: 16px 20px; margin-top: 8px; {direction_style}'>{resp_html}</div>
                 <div style='font-size: 0.78rem; color: #64748b; margin-top: 8px;'>
                     Engine: {engine_name} &bull; Language: {lang_meta['native']}
                 </div>

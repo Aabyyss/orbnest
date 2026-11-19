@@ -35,6 +35,7 @@ from services.task_service import (
     get_task_metrics,
     create_task,
     mark_task_status,
+    delete_task,
 )
 from services.expense_service import (
     get_financial_summary,
@@ -49,6 +50,7 @@ from services.habit_service import (
     get_habit_streak,
     create_habit,
     log_habit_progress,
+    toggle_habit_log,
 )
 from services.document_service import search_document_chunks
 from services.voice_service import detect_language, synthesize_speech
@@ -87,7 +89,33 @@ def _build_system_context(user_query: str) -> str:
     # 3. Habit Context
     habit_metrics = get_habit_metrics()
 
-    # 4. Semantic Document Knowledge Retrieval
+    # 4. Study & Focus Context
+    try:
+        from services.study_service import get_study_metrics
+        study_m = get_study_metrics()
+        study_summary = (
+            f"{study_m['today_minutes']} min focused today ({study_m['today_sessions']} sessions), "
+            f"daily goal {study_m['daily_goal_minutes']} min "
+            f"({'met' if study_m['today_goal_met'] else 'not met yet'}), "
+            f"Total {study_m['total_hours']} hours, Goal streak: {study_m['current_streak']} days, "
+            f"Top Subject: {study_m['top_subject']} (break sessions never count)"
+        )
+    except Exception:
+        study_summary = "Study tracker operational"
+
+    # 5. User Strategic Goals Memory
+    user_goals_summary = "None specified"
+    try:
+        with db_session() as conn:
+            c = conn.cursor()
+            c.execute("SELECT title, target_date, category FROM user_goals WHERE status = 'Active' LIMIT 5")
+            g_rows = c.fetchall()
+            if g_rows:
+                user_goals_summary = ", ".join([f"'{r['title']}' ({r['category']})" for r in g_rows])
+    except Exception:
+        pass
+
+    # 6. Semantic Document Knowledge Retrieval
     doc_chunks = search_document_chunks(user_query, top_k=3)
     doc_context = ""
     if doc_chunks:
@@ -112,6 +140,9 @@ LIVE COMMAND CENTER OPERATIONAL STATUS:
 - Habit Consistency:
   * Check-ins Today: {habit_metrics['completed_today']} / {habit_metrics['total_active']} active habits ({habit_metrics['today_completion_rate']}%)
   * Longest Current Streak: {habit_metrics['longest_current_streak']} days ({habit_metrics['top_habit']})
+- User Long-Term Goals Memory: {user_goals_summary}
+- Study Time & Focus Partner:
+  * {study_summary}
 {doc_context}
 
 INSTRUCTIONS FOR BEHAVIOR:
@@ -174,21 +205,21 @@ def _execute_voice_or_text_action(query: str, lang: str) -> Optional[str]:
         else:
             return f"✅ **Task Created Successfully!**\n- **Title**: {clean_title}\n- **Priority**: `{prio}`\n- **Due Date**: `{due_d}`\n*(Task ID: #{task_id})*"
 
-    # 2. ACTION: Add Expense
-    m_exp_en = re.search(r"(?:add\s+expense|spent?|record\s+expense)\s+\$?([0-9]+(?:\.[0-9]+)?)(?:\s+(?:for|on)\s+(.+))?", q_lower)
+    # 2. ACTION: Add Expense (Handles "I spent 1500 on lunch", "Add expense 45 for groceries", etc.)
+    m_exp_en = re.search(r"(?:i\s+)?(?:spent|paid|bought|add\s+expense|record\s+expense|expense\s+of)\s*(?:rs\.?|pkr|\$)?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:for|on|in)?\s*(.*)", q_lower)
     if m_exp_en:
         amount = float(m_exp_en.group(1))
         desc = (m_exp_en.group(2) or "Miscellaneous Expense").strip()
-        cat = suggest_category_from_description(desc, default_category="Food & Dining" if "lunch" in desc or "dinner" in desc or "coffee" in desc else "Other")
-        add_transaction(trans_type="Expense", category=cat, amount=amount, date_str=today.strftime("%Y-%m-%d"), description=f"Voice/Chat logged: {desc}")
+        cat = suggest_category_from_description(desc, default_category="Food & Dining" if any(w in desc for w in ["lunch", "dinner", "coffee", "breakfast", "burger", "food", "tea"]) else "Other")
+        add_transaction(trans_type="Expense", category=cat, amount=amount, date_str=today.strftime("%Y-%m-%d"), description=f"Nova logged: {desc.capitalize() or 'Expense'}")
         if lang == "ur":
-            return f"💸 **خرچہ درج ہو گیا!** ${amount:,.2f} کی رقم **{cat}** کے کھاتے میں درج کر دی گئی ہے۔"
+            return f"💸 **خرچہ درج ہو گیا!** Rs. {amount:,.0f} کی رقم **{cat}** ({desc}) کے کھاتے میں درج کر دی گئی ہے۔"
         elif lang == "skr":
-            return f"💸 **خرچہ لکھ گھدا ہے!** ${amount:,.2f} دا خرچہ **{cat}** وچ شامل تھی ڳیا ہے۔"
+            return f"💸 **خرچہ لکھ گھدا ہے!** Rs. {amount:,.0f} دا خرچہ **{cat}** وچ شامل تھی ڳیا ہے۔"
         elif lang == "ko":
-            return f"💸 **지출 기록 완료!** **{cat}** 항목으로 ${amount:,.2f} 지출이 등록되었습니다."
+            return f"💸 **지출 기록 완료!** **{cat}** 항목으로 Rs. {amount:,.0f} 지출이 등록되었습니다."
         else:
-            return f"💸 **Expense Recorded!**\n- **Amount**: ${amount:,.2f}\n- **Category**: `{cat}`\n- **Notes**: {desc}"
+            return f"💸 **Expense Recorded!**\n- **Amount**: Rs. {amount:,.0f}\n- **Category**: `{cat}`\n- **Notes**: {desc.capitalize() or 'Expense'}\n*(Logged directly to Financial Intelligence)*"
 
     m_exp_ur = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(?:روپے|ڈالر|\$)?\s*(?:کا|دا)?\s*خرچ[اہ]\s*(?:لکھو|درج کرو|پاؤ)?\s*(.*)", query)
     if m_exp_ur:
@@ -197,9 +228,9 @@ def _execute_voice_or_text_action(query: str, lang: str) -> Optional[str]:
         cat = suggest_category_from_description(desc, default_category="Food & Dining" if any(w in desc for w in ["کھانا", "روٹی", "چائے", "کھاݨا"]) else "Other")
         add_transaction(trans_type="Expense", category=cat, amount=amount, date_str=today.strftime("%Y-%m-%d"), description=f"Voice/Chat: {desc}")
         if lang == "skr":
-            return f"💸 **خرچہ لکھ گھدا ہے!** ${amount:,.2f} دا خرچہ **{cat}** وچ درج تھی ڳیا ہے۔"
+            return f"💸 **خرچہ لکھ گھدا ہے!** Rs. {amount:,.0f} دا خرچہ **{cat}** وچ درج تھی ڳیا ہے۔"
         else:
-            return f"💸 **خرچہ درج ہو گیا!** ${amount:,.2f} کی رقم **{cat}** کے کھاتے میں کامیابی سے درج کر دی گئی ہے۔"
+            return f"💸 **خرچہ درج ہو گیا!** Rs. {amount:,.0f} کی رقم **{cat}** کے کھاتے میں کامیابی سے درج کر دی گئی ہے۔"
 
     m_exp_ko = re.search(r"(.+?)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:달러|\$|원)?\s*지출", query)
     if m_exp_ko:
@@ -207,7 +238,102 @@ def _execute_voice_or_text_action(query: str, lang: str) -> Optional[str]:
         amount = float(m_exp_ko.group(2))
         cat = suggest_category_from_description(desc, default_category="Food & Dining")
         add_transaction(trans_type="Expense", category=cat, amount=amount, date_str=today.strftime("%Y-%m-%d"), description=f"Voice/Chat: {desc}")
-        return f"💸 **지출 기록 완료!** **{cat}** 항목 ({desc})에 ${amount:,.2f} 지출이 등록되었습니다."
+        return f"💸 **지출 기록 완료!** **{cat}** 항목 ({desc})에 Rs. {amount:,.0f} 지출이 등록되었습니다."
+
+    # Cross-Module Interconnection: "Study chemistry for 2 hours" -> creates task AND sets focus target!
+    m_study_task = re.search(r"(?:study|focus\s+on|learn)\s+([a-zA-Z0-9\s]+?)\s+for\s+([0-9]+)\s*(hours?|hrs?|h|minutes?|mins?|m)", q_lower)
+    if m_study_task:
+        subject = m_study_task.group(1).strip().title()
+        val = int(m_study_task.group(2))
+        unit = m_study_task.group(3).lower()
+        duration_minutes = (val * 60) if "h" in unit else val
+        today_iso = today.strftime("%Y-%m-%d")
+
+        # 1. Create matching task
+        task_id = create_task(
+            title=f"Study {subject}",
+            priority="High",
+            due_date=today_iso,
+            description=f"Focus target: {val} {unit} with Nova",
+        )
+
+        # 2. Set study target
+        try:
+            from services.study_service import set_study_target, get_saved_partner_name
+            set_study_target(subject=subject, target_date=today_iso, estimated_minutes=duration_minutes)
+            partner = get_saved_partner_name()
+        except Exception:
+            partner = "Nova"
+
+        return (
+            f"🎯 **Cross-Module Focus Activated!**\n"
+            f"- **Task Created**: `Study {subject}` (Priority: High · Due: Today)\n"
+            f"- **Focus Target**: {duration_minutes} minutes logged for `{subject}` with **{partner}** 🐾\n"
+            f"*(Finishing this study session will automatically complete the task and count toward your habit streak!)*"
+        )
+
+    # 3. ACTION: Complete Task
+    m_done = re.search(r"(?:complete|finish|mark\s+(?:as\s+)?done|done\s+with|resolve|mark\s+task\s+done)(?:\s+task)?\s+(.+)", q_lower)
+    if m_done:
+        target = m_done.group(1).strip()
+        all_tasks = get_all_tasks()
+        matching = [t for t in all_tasks if target in t["title"].lower() or (target.isdigit() and t["id"] == int(target))]
+        if matching:
+            t = matching[0]
+            mark_task_status(t["id"], "Completed")
+            return f"🎉 **Task Completed!** Marked **'{t['title']}'** as completed. Great job staying on track in Orbnest!"
+
+    # 4. ACTION: Delete Task
+    m_del = re.search(r"(?:delete|remove|cancel|drop)(?:\s+task)?\s+(.+)", q_lower)
+    if m_del:
+        target = m_del.group(1).strip()
+        all_tasks = get_all_tasks()
+        matching = [t for t in all_tasks if target in t["title"].lower() or (target.isdigit() and t["id"] == int(target))]
+        if matching:
+            t = matching[0]
+            delete_task(t["id"])
+            return f"🗑️ **Task Removed!** Deleted **'{t['title']}'** from your task list."
+
+    # 5. ACTION: Add Income
+    m_inc = re.search(r"(?:add\s+income|received|earned|got\s+paid|record\s+income)\s+\$?([0-9]+(?:\.[0-9]+)?)(?:\s+(?:from|for|as)\s+(.+))?", q_lower)
+    if m_inc:
+        amount = float(m_inc.group(1))
+        desc = (m_inc.group(2) or "Income Deposit").strip()
+        cat = "Salary" if "salary" in desc.lower() else ("Freelance" if "freelance" in desc.lower() else "Other")
+        add_transaction(trans_type="Income", category=cat, amount=amount, date_str=today.strftime("%Y-%m-%d"), description=f"Logged via AI: {desc}")
+        return f"💵 **Income Recorded!**\n- **Amount**: +${amount:,.2f}\n- **Category**: `{cat}`\n- **Notes**: {desc}"
+
+    # 6. ACTION: Habit Check-In / Logging
+    m_habit = re.search(r"(?:check\s*in|log\s+habit|did\s+my|completed\s+habit|done\s+with\s+habit)\s+(.+)", q_lower)
+    if m_habit:
+        h_target = m_habit.group(1).strip()
+        habits = get_habits()
+        matching = [h for h in habits if h_target in h["name"].lower() or (h_target.isdigit() and h["id"] == int(h_target))]
+        if matching:
+            h = matching[0]
+            toggle_habit_log(h["id"], today.strftime("%Y-%m-%d"))
+            streak = get_habit_streak(h["id"])
+            return f"🎯 **Habit Check-In Complete!** Logged **'{h['name']}'** for today!\n🔥 **Current Streak**: {streak} consecutive day(s)."
+
+    # 7. ACTION: Create Habit
+    m_new_h = re.search(r"(?:create\s+habit|new\s+habit|add\s+habit|establish\s+habit)\s+(.+)", q_lower)
+    if m_new_h:
+        h_name = m_new_h.group(1).strip().capitalize()
+        h_id = create_habit(name=h_name, description="Created via Orbnest AI", frequency="Daily")
+        return f"🌱 **New Routine Created!**\n- **Habit**: {h_name}\n- **Frequency**: Daily\n*(Habit ID: #{h_id})*"
+
+    # 8. ACTION: Log Study Session
+    m_study = re.search(r"(?:log\s+study|studied|focus\s+session|recorded\s+study)\s+([0-9]+)\s*(?:m|min|minutes)?(?:\s+(?:on|for|in)\s+(.+))?", q_lower)
+    if m_study:
+        mins = int(m_study.group(1))
+        subj = (m_study.group(2) or "General Focus").strip().title()
+        try:
+            from services.study_service import log_study_session, get_saved_partner_name
+            partner_name = get_saved_partner_name()
+            log_study_session(subject=subj, duration_minutes=mins)
+            return f"⏱️ **Focus Session Logged!**\n- **Duration**: {mins} minutes\n- **Subject**: `{subj}`\n- **Partner**: {partner_name} 🐾"
+        except Exception:
+            pass
 
     return None
 
@@ -341,9 +467,24 @@ def _rule_based_fallback_response(query: str, lang: str = "en") -> str:
                 f"*Check the Habits tab to toggle remaining check-ins for today!*"
             )
 
-        elif any(k in q for k in ["summary", "brief", "today", "overview", "hello", "hi", "status"]):
+        elif any(k in q for k in ["study", "focus", "partner", "pomodoro", "clock"]):
+            from services.study_service import get_study_metrics
+            sm = get_study_metrics()
+            return (
+                f"⏱️ **Study & Focus Partner Overview:**\n"
+                f"- **Focused Today**: {sm['today_minutes']} minutes ({sm['today_sessions']} sessions)\n"
+                f"- **Daily Goal**: {sm['today_minutes']} / {sm['daily_goal_minutes']} minutes "
+                f"({'reached 🎯' if sm['today_goal_met'] else str(sm['minutes_to_goal']) + ' min to go'})\n"
+                f"- **All-Time Focus**: {sm['total_hours']} hours across {sm['total_sessions']} sessions\n"
+                f"- **Goal Streak**: {sm['current_streak']} consecutive day(s) meeting the target\n"
+                f"- **Rest Today**: {sm['today_break_minutes']} minutes (breaks never count as focus)\n"
+                f"- **Leading Subject**: {sm['top_subject']}\n\n"
+                f"*Visit the **⏱️ Study & Focus Partner** workspace to activate your Big Clock with Bella 🐰, Rusty 🦊, Koko 🐨, or Nova 🤖!*"
+            )
+
+        elif any(k in q for k in ["summary", "brief", "today", "overview", "hello", "hi", "hey", "nova", "orbnest", "morning", "evening", "status"]):
             from services.notification_service import generate_daily_briefing
-            return f"👋 **Hello! Here is your current Command Center Briefing:**\n\n{generate_daily_briefing()}"
+            return f"👋 **Hello! Welcome to Orbnest — your cozy space to stay on track.**\n\nI am Nova, your personal AI companion. Here is your current briefing:\n\n{generate_daily_briefing()}\n\n*Tell me any task, expense, habit, or study session to manage!*"
 
         else:
             chunks = search_document_chunks(query, top_k=2)
@@ -352,12 +493,13 @@ def _rule_based_fallback_response(query: str, lang: str = "en") -> str:
                 return f"📄 **Relevant Document Information Found:**\n\n{text}"
 
             return (
-                "🤖 **Assistant Ready:** I can assist you with:\n"
-                "- **Voice & Text Commands**: 'Add task finalize budget tomorrow', 'Add expense 35 for lunch'\n"
-                "- **Multilingual**: Fluent in English, Urdu (اردو), Saraiki (سرائیکی), and Korean (한국어)\n"
-                "- **Real-time Status**: 'What tasks are overdue?', 'How much did I spend this month?'\n"
-                "- **Documents**: Semantic Q&A over your uploaded PDF and TXT files\n\n"
-                "*Note: Running with offline intelligent command parsing. Switch provider to Groq (Free), OpenRouter (Free), or Ollama for full free-form conversational LLM reasoning.*"
+                "🪐 **Orbnest AI Companion:** I'm right here with you! As your cozy assistant, I can directly manage your whole space:\n\n"
+                "- 📋 **Tasks**: *'Add task prepare presentation tomorrow'*, *'Complete task slides'*, *'Delete task ...'*\n"
+                "- 💰 **Finances**: *'Add expense 25 for lunch'*, *'Add income 1500 freelance'*, *'Show my spending'*\n"
+                "- 🎯 **Habits**: *'Check in habit meditation'*, *'Create habit 30 min reading'*, *'What is my streak?'*\n"
+                "- ⏱️ **Study**: *'Log study 45 minutes for AI'*, *'How much did I study today?'*\n"
+                "- 🌐 **Languages**: Speaks English, Urdu (اردو), Saraiki (سرائیکی), and Korean (한국어)\n\n"
+                "How can I help you stay on track today?"
             )
 
 
@@ -526,3 +668,233 @@ def clear_chat_history(session_id: str = "default") -> bool:
         cursor = conn.cursor()
         cursor.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
         return cursor.rowcount > 0
+
+
+# --------------------------------------------------------------------------- #
+# AI Daily Briefing & Confirmation Proposal Engine
+# --------------------------------------------------------------------------- #
+
+def generate_ai_daily_briefing(user_name: str = "Friend") -> Dict[str, Any]:
+    """
+    Synthesizes an intelligent executive briefing for the dashboard:
+    today's deliverables, streaks at risk, and spending pulse.
+    """
+    from datetime import date
+    from services.task_service import get_task_metrics, get_all_tasks
+    from services.expense_service import get_financial_summary
+    from services.habit_service import get_habit_metrics, get_weekly_matrix
+    from services.study_service import get_study_metrics
+
+    today_iso = date.today().isoformat()
+    tasks = get_all_tasks(status="Pending")
+    urgent_tasks = [t for t in tasks if t["priority"] in ("Urgent", "High")]
+    fin = get_financial_summary()
+    habits_matrix = get_weekly_matrix()
+    habits = habits_matrix.get("habits", [])
+    study = get_study_metrics()
+
+    # Find streaks at risk (habits with current_streak >= 1 but not checked in today)
+    streaks_at_risk = []
+    for h in habits:
+        is_done_today = h["history"][-1] if h.get("history") else False
+        if not is_done_today and h.get("current_streak", 0) > 0:
+            streaks_at_risk.append(f"{h['name']} ({h['current_streak']}d streak)")
+
+    # Construct briefing highlights
+    briefing_bullets = []
+    
+    # 1. Tasks highlight
+    if urgent_tasks:
+        top_t = urgent_tasks[0]
+        briefing_bullets.append(f"📋 **Top Deliverable:** `{top_t['title']}` is due soon ({top_t['priority']} priority). You have {len(tasks)} pending commitment(s).")
+    elif tasks:
+        briefing_bullets.append(f"📋 **Task Pace:** {len(tasks)} pending task(s) active. You're free of high-urgency bottlenecks!")
+    else:
+        briefing_bullets.append("🎉 **Deliverables Clear:** Zero pending tasks! Your agenda is open for proactive focus.")
+
+    # 2. Habit streak alert
+    if streaks_at_risk:
+        briefing_bullets.append(f"🔥 **Streak at Risk:** Don't break momentum on **{streaks_at_risk[0]}**! Check it in before midnight.")
+    elif habits:
+        briefing_bullets.append(f"🎯 **Habit Consistency:** All active habits are on track or ready for check-in today.")
+    else:
+        briefing_bullets.append("🌱 **Routine Building:** No habits tracked yet. Start your first daily routine in Habit & Streaks.")
+
+    # 3. Financial & Focus pulse
+    savings_text = f"{fin['savings_rate']}% savings rate" if fin["monthly_income"] > 0 else "tracking cash flow"
+    briefing_bullets.append(f"💰 **Financial Pulse:** Rs. {fin['monthly_expense']:,.0f} spent this month ({savings_text}). Focus logged: **{study['today_minutes']} min** today.")
+
+    return {
+        "greeting": f"Good day, {user_name}!",
+        "tagline": "Here is your Orbnest operational pulse for today:",
+        "bullets": briefing_bullets,
+        "has_at_risk": len(streaks_at_risk) > 0,
+        "urgent_count": len(urgent_tasks),
+    }
+
+
+def parse_action_proposal(query: str) -> Optional[Dict[str, Any]]:
+    """
+    Inspects user intent and returns a confirmation proposal card
+    BEFORE modifying any database records.
+    """
+    import re
+    from datetime import date, timedelta
+    from services.expense_service import suggest_category_from_description
+
+    q_lower = query.lower().strip()
+    today = date.today()
+
+    # 1. Propose Expense
+    m_exp = re.search(r"(?:i\s+)?(?:spent|paid|bought|add\s+expense|record\s+expense|expense\s+of)\s*(?:rs\.?|pkr|\$)?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:for|on|in)?\s*(.*)", q_lower)
+    if m_exp:
+        amt = float(m_exp.group(1))
+        desc = (m_exp.group(2) or "Expense").strip()
+        cat = suggest_category_from_description(desc, default_category="Food & Dining" if any(w in desc for w in ["lunch", "dinner", "coffee", "food", "tea", "burger"]) else "Other")
+        return {
+            "action": "create_expense",
+            "title": f"💸 Log Expense: Rs. {amt:,.0f} on {desc.capitalize() or 'Expense'}",
+            "summary": f"**Category:** `{cat}` · **Amount:** Rs. {amt:,.0f} · **Date:** Today",
+            "data": {
+                "type": "Expense",
+                "category": cat,
+                "amount": amt,
+                "date": today.isoformat(),
+                "description": desc.capitalize() or "Expense",
+            },
+        }
+
+    # 2. Propose Study & Task Combo
+    m_st = re.search(r"(?:study|focus\s+on|learn)\s+([a-zA-Z0-9\s]+?)\s+for\s+([0-9]+)\s*(hours?|hrs?|h|minutes?|mins?|m)", q_lower)
+    if m_st:
+        subject = m_st.group(1).strip().title()
+        val = int(m_st.group(2))
+        unit = m_st.group(3).lower()
+        duration_minutes = (val * 60) if "h" in unit else val
+        return {
+            "action": "study_and_task",
+            "title": f"🎯 Study {subject} ({duration_minutes} min) & Create Task",
+            "summary": f"Creates a High-Priority Task **'Study {subject}'** and initializes a {duration_minutes}-minute focus target with your companion.",
+            "data": {
+                "subject": subject,
+                "duration_minutes": duration_minutes,
+                "due_date": today.isoformat(),
+            },
+        }
+
+    # 3. Propose Task Creation
+    m_task = re.search(r"(?:create\s+task|add\s+task|new\s+task|remind\s+me\s+to|schedule\s+task)\s+(.+)", q_lower)
+    if m_task:
+        raw_title = m_task.group(1).strip()
+        prio = "High" if any(w in raw_title for w in ["urgent", "high", "important"]) else "Medium"
+        due_d = (today + timedelta(days=1)).isoformat() if "tomorrow" in raw_title else today.isoformat()
+        clean = re.sub(r"\b(tomorrow|urgent|high|priority|today)\b", "", raw_title, flags=re.IGNORECASE).strip().capitalize()
+        return {
+            "action": "create_task",
+            "title": f"📋 Create Task: {clean}",
+            "summary": f"**Priority:** `{prio}` · **Due Date:** {due_d}",
+            "data": {
+                "title": clean,
+                "priority": prio,
+                "due_date": due_d,
+            },
+        }
+
+    # 4. Propose Habit Check-in
+    m_hab = re.search(r"(?:check\s*in|complete|tick|mark)\s+habit\s+(.+)", q_lower)
+    if m_hab:
+        h_name = m_hab.group(1).strip()
+        return {
+            "action": "checkin_habit",
+            "title": f"🎯 Check In Habit: {h_name.capitalize()}",
+            "summary": f"Records your daily check-in for **{h_name.capitalize()}** and advances your streak!",
+            "data": {
+                "name": h_name,
+            },
+        }
+
+    return None
+
+
+def execute_action_proposal(proposal: Dict[str, Any]) -> str:
+    """Executes a verified confirmation proposal."""
+    act = proposal["action"]
+    data = proposal["data"]
+
+    if act == "create_expense":
+        from services.expense_service import add_transaction
+        add_transaction(
+            trans_type=data["type"],
+            category=data["category"],
+            amount=data["amount"],
+            date_str=data["date"],
+            description=data["description"],
+        )
+        return f"✅ **Confirmed & Logged!** Recorded Rs. {data['amount']:,.0f} under `{data['category']}`."
+
+    elif act == "study_and_task":
+        from services.task_service import create_task
+        from services.study_service import set_study_target, get_saved_partner_name
+        create_task(
+            title=f"Study {data['subject']}",
+            priority="High",
+            due_date=data["due_date"],
+            description=f"Target: {data['duration_minutes']} min focus session",
+        )
+        set_study_target(subject=data["subject"], target_date=data["due_date"], estimated_minutes=data["duration_minutes"])
+        partner = get_saved_partner_name()
+        return f"✅ **Confirmed!** Scheduled `{data['subject']}` for {data['duration_minutes']} minutes with {partner} and created your task!"
+
+    elif act == "create_task":
+        from services.task_service import create_task
+        t_id = create_task(title=data["title"], priority=data["priority"], due_date=data["due_date"])
+        return f"✅ **Confirmed!** Task **'{data['title']}'** added to your task board (ID: #{t_id})."
+
+    elif act == "checkin_habit":
+        from services.habit_service import get_all_habits, toggle_habit_checkin
+        habits = get_all_habits()
+        for h in habits:
+            if data["name"].lower() in h["name"].lower():
+                toggle_habit_checkin(h["id"])
+                return f"✅ **Confirmed!** Checked in **'{h['name']}'** for today. Keep up the streak! 🎯"
+        return f"⚠️ Action completed, but could not find an active habit matching '{data['name']}'."
+
+    return "Action executed successfully."
+
+
+# ---------------------------------------------------------------------------
+# Strategic Goal Memory
+# ---------------------------------------------------------------------------
+
+def add_user_goal(title: str, target_date: Optional[str] = None, category: str = "General") -> int:
+    """Stores a long-term user goal in Nova's memory."""
+    with db_session() as conn:
+        c = conn.cursor()
+        c.execute(
+            """
+            INSERT INTO user_goals (title, target_date, category, status, created_at)
+            VALUES (?, ?, ?, 'Active', ?)
+            """,
+            (title.strip(), target_date, category.strip(), datetime.now().isoformat()),
+        )
+        return c.lastrowid
+
+
+def get_user_goals(status: str = "Active") -> List[Dict[str, Any]]:
+    """Retrieves long-term user goals from Nova's memory."""
+    with db_session() as conn:
+        c = conn.cursor()
+        c.execute(
+            "SELECT id, title, target_date, category, status, created_at FROM user_goals WHERE status = ? ORDER BY id DESC",
+            (status,),
+        )
+        return [dict(r) for r in c.fetchall()]
+
+
+def complete_user_goal(goal_id: int) -> bool:
+    """Marks a user goal as completed."""
+    with db_session() as conn:
+        c = conn.cursor()
+        c.execute("UPDATE user_goals SET status = 'Completed' WHERE id = ?", (goal_id,))
+        return c.rowcount > 0
+

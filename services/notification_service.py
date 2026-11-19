@@ -4,8 +4,9 @@ Scans tasks, financial thresholds, and habit compliance to produce
 real-time executive alerts and daily productivity briefings.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import List, Dict, Any
+from config.settings import STUDY_GOAL_NUDGE_HOUR
 from services.task_service import get_overdue_tasks, get_upcoming_tasks, get_task_metrics
 from services.expense_service import get_financial_summary
 from services.habit_service import get_habits, get_habit_metrics
@@ -97,6 +98,65 @@ def get_active_notifications() -> List[Dict[str, Any]]:
                 "view": "Habits",
             })
 
+    # 3b. Daily focus goal nudge (Info)
+    try:
+        from services.study_service import get_study_metrics
+
+        study = get_study_metrics()
+        if (
+            datetime.now().hour >= STUDY_GOAL_NUDGE_HOUR
+            and not study["today_goal_met"]
+            and study["total_sessions"] > 0
+        ):
+            notifications.append({
+                "level": "info",
+                "icon": "🎯",
+                "title": "Daily Focus Goal Not Met",
+                "message": (
+                    f"{study['today_minutes']} of {study['daily_goal_minutes']} focused minutes — "
+                    f"{study['minutes_to_goal']} min left to keep your goal streak alive."
+                ),
+                "category": "Study",
+                "view": "Study",
+            })
+    except Exception:
+        pass
+
+    # 3c. Deadline pace alert — surfaces without opening the Study page
+    try:
+        from services.study_service import get_study_targets, format_minutes_short
+
+        for target in get_study_targets():
+            if target["remaining_minutes"] <= 0 or target["on_pace"]:
+                continue
+            days_left = target["days_left"]
+            if days_left > 7:
+                continue
+            if days_left < 0:
+                level, icon = "danger", "⏰"
+                title = f"{target['subject']} deadline has passed"
+                message = (
+                    f"{format_minutes_short(target['remaining_minutes'])} still needed — "
+                    f"{target['feasibility_note']}."
+                )
+            else:
+                level, icon = "warning", "⏳"
+                title = f"{target['subject']} due in {days_left} day(s)"
+                message = (
+                    f"{target['feasibility_note']} · "
+                    f"{format_minutes_short(target['remaining_minutes'])} still needed."
+                )
+            notifications.append({
+                "level": level,
+                "icon": icon,
+                "title": title,
+                "message": message,
+                "category": "Study",
+                "view": "Study",
+            })
+    except Exception:
+        pass
+
     # 4. Financial Spending Alert (Danger/Warning)
     fin_summary = get_financial_summary()
     if fin_summary["monthly_income"] > 0 and fin_summary["monthly_net"] < 0:
@@ -122,11 +182,37 @@ def generate_daily_briefing() -> str:
     habit_metrics = get_habit_metrics()
     fin_summary = get_financial_summary()
 
+    pace_line = None
+    try:
+        from services.study_service import get_study_metrics, get_pace_briefing
+
+        study = get_study_metrics()
+        study_line = (
+            f"- **Study Focus**: **{study['today_minutes']} of {study['daily_goal_minutes']} min** today "
+            f"({'goal reached' if study['today_goal_met'] else 'goal pending'}), "
+            f"goal streak **{study['current_streak']} day(s)**."
+        )
+
+        pace = get_pace_briefing()
+        if pace.get("has_targets"):
+            due_label = date.fromisoformat(pace["target_date"]).strftime("%b %d")
+            forecast_bit = f" {pace['forecast_text']}" if pace.get("forecast_text") else ""
+            pace_line = (
+                f"- **Deadline Pace**: **{pace['subject']}** due {due_label} ({pace['timing']}) — "
+                f"**{pace['required_per_day_text']}/day** needed, {pace['status']}.{forecast_bit}"
+            )
+    except Exception:
+        study_line = "- **Study Focus**: tracker unavailable."
+
     lines = [
         f"**Executive Briefing for {today_formatted}**",
         "",
         f"- **Productivity**: You have **{task_metrics['active']} active tasks** ({task_metrics['due_today']} due today, {task_metrics['overdue']} overdue). Current completion rate is **{task_metrics['completion_rate']}%**.",
         f"- **Habits & Discipline**: **{habit_metrics['completed_today']} of {habit_metrics['total_active']}** habits completed today ({habit_metrics['today_completion_rate']}%). Top active streak is **{habit_metrics['longest_current_streak']} days** ({habit_metrics['top_habit']}).",
         f"- **Financial Snapshot**: Current month income is **${fin_summary['monthly_income']:,.2f}** vs expenses of **${fin_summary['monthly_expense']:,.2f}** (Net: **${fin_summary['monthly_net']:,.2f}**, Savings Rate: **{fin_summary['savings_rate']}%**).",
+        study_line,
     ]
+    if pace_line:
+        lines.append(pace_line)
+
     return "\n".join(lines)

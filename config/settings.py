@@ -13,6 +13,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
+# Account store locations. Overridable so a demo/test instance can run beside
+# the real app without sharing accounts or databases.
+AUTH_DB_PATH = Path(os.getenv("COMMAND_CENTER_AUTH_DB", str(DATA_DIR / "auth.db")))
+USERS_DIR = Path(os.getenv("COMMAND_CENTER_USERS_DIR", str(DATA_DIR / "users")))
+
 # Load environment variables from .env if present
 ENV_FILE = BASE_DIR / ".env"
 if ENV_FILE.exists():
@@ -74,6 +79,24 @@ EXPENSE_CATEGORIES = [
 ]
 
 HABIT_FREQUENCIES = ["Daily", "Weekly"]
+
+# Study & Digital Partner Constants
+STUDY_PARTNERS = ["Rabbit 🐰", "Fox 🦊", "Koala 🐨", "AI Robot 🤖"]
+STUDY_SESSION_TYPES = ["Pomodoro", "Deep Work", "Custom Timer", "Stopwatch", "Short Break", "Long Break"]
+# Break sessions are stored for completeness but never count as focus time
+STUDY_BREAK_SESSION_TYPES = ["Short Break", "Long Break"]
+STUDY_FOCUS_SESSION_TYPES = ["Pomodoro", "Deep Work", "Custom Timer", "Stopwatch"]
+# Default daily focus target (minutes). A day only joins the streak when it reaches this.
+DEFAULT_STUDY_DAILY_GOAL = 60
+# Companion progression: focused minutes required per bond level
+STUDY_BOND_MINUTES_PER_LEVEL = 60
+# A subject untouched for this many days is considered neglected
+STUDY_NEGLECTED_AFTER_DAYS = 10
+# Study notifications only nudge after this hour of the day
+STUDY_GOAL_NUDGE_HOUR = 17
+# Maximum number of user-defined clock presets
+STUDY_MAX_CUSTOM_PRESETS = 3
+DEFAULT_STUDY_SUBJECTS = ["Artificial Intelligence", "Software Engineering", "Mathematics & Logic", "Language & Vocabulary", "Executive Reading", "General Deep Work"]
 
 # Document settings
 ALLOWED_DOCUMENT_EXTENSIONS = [".pdf", ".txt"]

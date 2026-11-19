@@ -275,3 +275,164 @@ def get_monthly_trends(num_months: int = 6) -> List[Dict[str, Any]]:
             "net": round(inc - exp, 2),
         })
     return trends
+
+
+# --------------------------------------------------------------------------- #
+# Budgeting & Currency Support
+# --------------------------------------------------------------------------- #
+
+def set_category_budget(category: str, monthly_limit: float) -> None:
+    """Sets or updates the monthly budget limit for a category."""
+    clean_cat = category.strip()
+    limit = max(0.0, float(monthly_limit))
+    now_iso = datetime.now().isoformat()
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            INSERT INTO budgets (category, monthly_limit, created_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(category) DO UPDATE SET
+                monthly_limit = excluded.monthly_limit
+            """,
+            (clean_cat, limit, now_iso),
+        )
+
+
+def get_category_budgets() -> Dict[str, float]:
+    """Returns mapping of category -> monthly_limit."""
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT category, monthly_limit FROM budgets")
+        rows = cursor.fetchall()
+    return {r["category"]: float(r["monthly_limit"]) for r in rows}
+
+
+def get_budget_status(month: Optional[str] = None) -> List[Dict[str, Any]]:
+    """
+    Computes spent vs budget limit for every budgeted category in the given month.
+    """
+    target_month = month or date.today().strftime("%Y-%m")
+    budgets = get_category_budgets()
+    spending = get_spending_by_category(month=target_month)
+    spending_map = {s["category"]: s["amount"] for s in spending}
+
+    status_list = []
+    # Include all categories that have a budget or have spending
+    all_cats = list(dict.fromkeys(list(budgets.keys()) + list(spending_map.keys())))
+    for cat in all_cats:
+        budget_limit = budgets.get(cat, 0.0)
+        spent = spending_map.get(cat, 0.0)
+        pct = round((spent / budget_limit) * 100, 1) if budget_limit > 0 else 0.0
+        remaining = round(budget_limit - spent, 2)
+        status_list.append({
+            "category": cat,
+            "budget": budget_limit,
+            "spent": spent,
+            "remaining": remaining,
+            "percentage": pct,
+            "is_exceeded": spent > budget_limit if budget_limit > 0 else False,
+            "is_warning": (pct >= 85 and spent <= budget_limit) if budget_limit > 0 else False,
+        })
+    status_list.sort(key=lambda x: (x["is_exceeded"], x["percentage"]), reverse=True)
+    return status_list
+
+
+def format_currency(amount: float, currency: str = "PKR") -> str:
+    """Formats numbers with either PKR (Rs.) or USD ($)."""
+    curr = currency.upper().strip()
+    if curr == "PKR":
+        return f"Rs. {amount:,.0f}" if amount.is_integer() else f"Rs. {amount:,.2f}"
+    return f"${amount:,.2f}"
+
+
+# --------------------------------------------------------------------------- #
+# Receipt Parsing & CSV Export
+# --------------------------------------------------------------------------- #
+
+def parse_receipt_text(text: str) -> Dict[str, Any]:
+    """
+    Extracts transaction amount, vendor, date, and suggested category from raw text.
+    Handles standard POS receipts, supermarket tickets, and bill text.
+    """
+    import re
+    lines = [line.strip() for line in text.split("\n") if line.strip()]
+    if not lines:
+        return {"amount": 0.0, "vendor": "Unknown Vendor", "date": date.today().isoformat(), "category": "Other"}
+
+    # Vendor heuristic: first non-numeric header line
+    vendor = "Receipt"
+    for l in lines[:4]:
+        if not re.search(r"\d{4}", l) and len(l) > 2 and not any(kw in l.lower() for kw in ["invoice", "receipt", "welcome", "tax"]):
+            vendor = l[:35]
+            break
+
+    # Amount heuristic: find dollar, Rs, PKR or highest decimal amount near bottom
+    amount = 0.0
+    amount_patterns = [
+        r"(?:total|amount|balance|due|net|subtotal|rs\.?|pkr|\$)\s*[:=]?\s*([0-9]+(?:\.[0-9]{1,2})?)",
+        r"([0-9]+\.[0-9]{2})\s*$",
+        r"([0-9]{2,6}(?:\.[0-9]{1,2})?)",
+    ]
+    for pat in amount_patterns:
+        matches = re.findall(pat, text, re.IGNORECASE)
+        if matches:
+            try:
+                # Find the maximum realistic amount or last total
+                candidates = [float(m) for m in matches if 0 < float(m) < 1000000]
+                if candidates:
+                    amount = candidates[-1]  # 'total' is typically at the bottom
+                    break
+            except Exception:
+                pass
+
+    # Date heuristic
+    date_val = date.today().isoformat()
+    date_match = re.search(r"(\d{4}[-/]\d{2}[-/]\d{2})|(\d{2}[-/]\d{2}[-/]\d{4})", text)
+    if date_match:
+        raw_d = date_match.group(0).replace("/", "-")
+        try:
+            if re.match(r"^\d{4}-\d{2}-\d{2}$", raw_d):
+                date_val = raw_d
+            elif re.match(r"^\d{2}-\d{2}-\d{4}$", raw_d):
+                parts = raw_d.split("-")
+                date_val = f"{parts[2]}-{parts[0]}-{parts[1]}"
+        except Exception:
+            pass
+
+    # Suggest category
+    cat = suggest_category_from_description(f"{vendor} {text}")
+
+    return {
+        "amount": round(amount, 2),
+        "vendor": vendor,
+        "date": date_val,
+        "category": cat,
+    }
+
+
+def export_expenses_csv() -> str:
+    """Exports all transactions as a CSV string formatted for download."""
+    import io
+    import csv
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["ID", "Type", "Category", "Amount", "Date", "Description", "Created At"])
+
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, type, category, amount, date, description, created_at FROM expenses ORDER BY date DESC, id DESC")
+        for row in cursor.fetchall():
+            writer.writerow([
+                row["id"],
+                row["type"],
+                row["category"],
+                row["amount"],
+                row["date"],
+                row["description"],
+                row["created_at"],
+            ])
+
+    return output.getvalue()
+

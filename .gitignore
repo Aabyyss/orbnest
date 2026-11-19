@@ -14,9 +14,17 @@ ENV/
 
 # Local environment & SQLite Database
 .env
+*.db
+*.db-wal
+*.db-shm
 data/*.db
 data/*.db-wal
 data/*.db-shm
+# Per-account databases and the account store hold private data + password hashes
+data/users/
+*.log
+.streamlit_logs/
+.venv*/
 
 # IDE & OS
 .vscode/

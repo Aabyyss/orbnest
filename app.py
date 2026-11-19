@@ -5,40 +5,40 @@ database lifecycle, and multi-view routing.
 """
 
 import os
-import base64
-from pathlib import Path
+
 import streamlit as st
 
 # Initialize sidebar state in session (persisted across reruns)
 if "sidebar_state" not in st.session_state:
     st.session_state["sidebar_state"] = "expanded"
 
-# Helper to safely load logo as Base64 URI (prevents broken image in UI)
-_logo_file = Path(__file__).resolve().parent / "assets" / "logo.png"
-_logo_b64 = ""
-if _logo_file.exists():
-    try:
-        _logo_b64 = base64.b64encode(_logo_file.read_bytes()).decode()
-    except Exception:
-        pass
+from ui.branding import logo_img_tag
 
-_logo_img_tag = (
-    f'<img src="data:image/png;base64,{_logo_b64}" style="width: 44px; height: 44px; border-radius: 12px; object-fit: cover; box-shadow: 0 2px 8px rgba(45,36,24,0.12);" />'
-    if _logo_b64
-    else '<div style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #b8860b, #7a5f35); display: flex; align-items: center; justify-content: center; font-size: 1.4rem; color: #fff;">⚡</div>'
-)
+# Logo: glass-gradient mark matching the pastel layout (assets/logo.png)
+_logo_img_tag = logo_img_tag(46, 16)
 
 # Configure wide-layout SaaS dashboard with persisted sidebar state
 st.set_page_config(
-    page_title="AI Personal Command Center",
+    page_title="Orbnest — your cozy space to stay on track",
     page_icon="assets/logo.png",
     layout="wide",
     initial_sidebar_state=st.session_state["sidebar_state"],
 )
 
 from database.schema import init_db
-from config.settings import OPENAI_API_KEY, OPENAI_MODEL, DB_PATH
+from database.auth import (
+    change_password,
+    delete_session,
+    init_auth_db,
+    resolve_session,
+    user_db_path,
+)
+from database.connection import active_db_path, set_active_db
+from config.settings import OPENAI_API_KEY, OPENAI_MODEL
 from ui.styles import CUSTOM_CSS
+from ui.glass_theme import GLASS_CSS
+from ui.dark_theme import DARK_GLASS_CSS
+from ui.auth_view import render_auth_gate
 from ui.views import (
     render_dashboard_view,
     render_tasks_view,
@@ -46,66 +46,98 @@ from ui.views import (
     render_habits_view,
     render_documents_view,
     render_assistant_view,
+    render_study_view,
+    render_notes_view,
 )
 
-# 1. Initialize Database Schema
-init_db()
+# Initialize App Theme & PWA Head Tags
+if "app_theme" not in st.session_state:
+    st.session_state["app_theme"] = "☀️ Cozy Cream"
 
-# 2. Inject Custom SaaS Stylesheet
+st.markdown(
+    """
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+        <meta name="theme-color" content="#231a38">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+        <link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22Orbnest%22%2C%22short_name%22%3A%22Orbnest%22%2C%22start_url%22%3A%22%2F%22%2C%22display%22%3A%22standalone%22%2C%22theme_color%22%3A%22%23231a38%22%7D">
+    </head>
+    """,
+    unsafe_allow_html=True,
+)
+
+# 1. Inject Theme Stylesheets
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+if st.session_state["app_theme"] == "🌙 Midnight Velvet":
+    st.markdown(DARK_GLASS_CSS, unsafe_allow_html=True)
+else:
+    st.markdown(GLASS_CSS, unsafe_allow_html=True)
+
+# 2. Accounts: a persistent token keeps each device signed in across reloads
+init_auth_db()
+if not st.session_state.get("auth_user"):
+    _token = st.query_params.get("s")
+    _account = resolve_session(_token)
+    if _account:
+        st.session_state["auth_user"] = _account["username"]
+        st.session_state["auth_name"] = _account["display_name"] or _account["username"]
+    else:
+        render_auth_gate()
+        st.stop()
+
+# 3. Point every service at this account's private database, then migrate it
+set_active_db(user_db_path(st.session_state["auth_user"]))
+init_db()
 
 # 3. Navigation Configuration
 NAV_OPTIONS = [
     "⚡ Executive Dashboard",
+    "🤖 AI Nova",
+    "📝 iPad Notes",
+    "⏱️ Study & Focus Partner",
     "📋 Task Management",
     "💰 Financial Intelligence",
     "🎯 Habit & Streaks",
     "📄 Document Intelligence",
-    "🤖 AI Assistant & Voice",
 ]
 
-# Ensure active navigation state exists
-if "selected_view" not in st.session_state:
-    st.session_state["selected_view"] = NAV_OPTIONS[0]
+# Ensure active navigation state exists and is valid
+if "selected_view" not in st.session_state or st.session_state["selected_view"] not in NAV_OPTIONS:
+    old_val = st.session_state.get("selected_view", "")
+    if "Nova" in old_val or "Assistant" in old_val:
+        st.session_state["selected_view"] = "🤖 AI Nova"
+    elif "Notes" in old_val:
+        st.session_state["selected_view"] = "📝 iPad Notes"
+    elif "Study" in old_val or "Partner" in old_val:
+        st.session_state["selected_view"] = "⏱️ Study & Focus Partner"
+    elif "Task" in old_val:
+        st.session_state["selected_view"] = "📋 Task Management"
+    elif "Finan" in old_val or "Expense" in old_val:
+        st.session_state["selected_view"] = "💰 Financial Intelligence"
+    elif "Habit" in old_val:
+        st.session_state["selected_view"] = "🎯 Habit & Streaks"
+    elif "Doc" in old_val:
+        st.session_state["selected_view"] = "📄 Document Intelligence"
+    else:
+        st.session_state["selected_view"] = NAV_OPTIONS[0]
 
 # Check if a card or button requested a view jump
 if "nav_override" in st.session_state and st.session_state["nav_override"]:
     target = st.session_state.pop("nav_override")
-    if target in ["🤖 AI Assistant", "🎙️ Voice Agent"]:
-        target = "🤖 AI Assistant & Voice"
+    if target in ["🤖 AI Assistant", "🤖 AI Assistant & Voice", "🎙️ Voice Agent", "🎙️ Voice & Action Console", "🤖 AI Nova"]:
+        target = "🤖 AI Nova"
+    elif target in ["📝 iPad Notes", "📝 Notes"]:
+        target = "📝 iPad Notes"
     if target in NAV_OPTIONS:
         st.session_state["selected_view"] = target
 
 current_selection = st.session_state["selected_view"]
 current_index = NAV_OPTIONS.index(current_selection) if current_selection in NAV_OPTIONS else 0
 
-# 4. Top Quick Navigation Bar (Easy 1-click access without needing sidebar)
-top_col_tabs, top_col_side = st.columns([0.88, 0.12])
-# Sidebar toggle button in the right column
-with top_col_side:
-    if st.button("🔀 Toggle Sidebar", use_container_width=True):
-        # Flip persisted sidebar state and rerun
-        st.session_state["sidebar_state"] = (
-            "collapsed" if st.session_state.get("sidebar_state", "expanded") == "expanded" else "expanded"
-        )
-        st.rerun()
-with top_col_tabs:
-    # Render clean quick-switch buttons for effortless navigation
-    btn_cols = st.columns(len(NAV_OPTIONS))
-    for i, opt in enumerate(NAV_OPTIONS):
-        with btn_cols[i]:
-            short_label = opt.split(" ", 1)[0] + " " + opt.split(" ", 1)[1].split()[0]
-            is_active = (opt == current_selection)
-            btn_type = "primary" if is_active else "secondary"
-            if st.button(short_label, key=f"top_nav_{i}", use_container_width=True, type=btn_type):
-                st.session_state["selected_view"] = opt
-                st.rerun()
-
-st.markdown("<hr style='margin: 8px 0 16px 0; border: none; border-top: 1px solid #e2e8f0;'>", unsafe_allow_html=True)
-
 # 5. Sidebar Navigation & Global Controls
 with st.sidebar:
-    # Sidebar Header Card (Cream Aesthetic with sharp high-res logo)
+    # Sidebar Header Card (Orbnest Lavender & Gold Branding)
     st.markdown(
         f"""
         <div class="sidebar-header-card">
@@ -113,11 +145,11 @@ with st.sidebar:
                 {_logo_img_tag}
             </div>
             <div>
-                <div style='font-size: 1.15rem; font-weight: 800; color: #2d2418; letter-spacing: -0.02em;'>
-                    Command Center
+                <div style='font-size: 1.25rem; font-weight: 850; color: #2d2418; letter-spacing: -0.02em;'>
+                    Orbnest
                 </div>
-                <div style='font-size: 0.72rem; color: #b8860b; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;'>
-                    EXECUTIVE AI SUITE
+                <div style='font-size: 0.72rem; color: #8063b5; font-weight: 750; letter-spacing: 0.02em;'>
+                    your cozy space to stay on track
                 </div>
             </div>
         </div>
@@ -126,6 +158,13 @@ with st.sidebar:
     )
 
     st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+
+    # Signed-in account chip (Clean full-width)
+    st.markdown(
+        f"<div class='account-chip' style='width: 100%; text-align: center; margin-bottom: 8px;'>👤 {st.session_state.get('auth_name', st.session_state['auth_user'])}</div>",
+        unsafe_allow_html=True,
+    )
+
     st.markdown("<div class='sidebar-section-title'>NAVIGATION WORKSPACES</div>", unsafe_allow_html=True)
 
     # Bigger, bolder, modern navigation items (like YouTube & Instagram)
@@ -143,6 +182,19 @@ with st.sidebar:
 
     st.markdown("<hr style='margin: 16px 0; border: none; border-top: 1px solid #e8e0d4;'>", unsafe_allow_html=True)
     st.markdown("<div class='sidebar-section-title'>INTELLIGENCE & SETTINGS</div>", unsafe_allow_html=True)
+
+    # Theme Switcher (Cozy Cream vs Midnight Velvet Dark Mode)
+    theme_choice = st.radio(
+        "Theme Palette",
+        options=["☀️ Cozy Cream", "🌙 Midnight Velvet"],
+        index=0 if st.session_state["app_theme"] == "☀️ Cozy Cream" else 1,
+        horizontal=True,
+        key="radio_app_theme_sidebar",
+        label_visibility="collapsed",
+    )
+    if theme_choice != st.session_state["app_theme"]:
+        st.session_state["app_theme"] = theme_choice
+        st.rerun()
 
     # System & AI Configuration Drawer
     with st.expander("⚙️ AI Intelligence Engine", expanded=False):
@@ -262,7 +314,7 @@ with st.sidebar:
             )
             os.environ["OPENAI_MODEL"] = model_name
 
-        st.caption(f"📁 Local Database: `{DB_PATH.name}`")
+        st.caption(f"📁 Your database: `{active_db_path().name}`")
 
     # Onboarding Sample Data Generator
     with st.expander("🛠️ Sample Data Demo", expanded=False):
@@ -307,21 +359,55 @@ with st.sidebar:
             st.success("Sample data generated! Explore the dashboard and charts.")
             st.rerun()
 
+    # Account security: change the password without touching the database
+    with st.expander("🔐 Account & Security", expanded=False):
+        st.caption(
+            f"Signed in as **{st.session_state.get('auth_name', st.session_state['auth_user'])}** · "
+            f"private database `{active_db_path().name}`"
+        )
+        # Account security: change password
+        with st.form("change_password_form"):
+            current_pw = st.text_input("Current password", type="password", key="pw_current")
+            new_pw = st.text_input("New password", type="password", key="pw_new")
+            confirm_pw = st.text_input("Confirm new password", type="password", key="pw_confirm")
+            update_pw = st.form_submit_button("Update password", type="primary", use_container_width=True)
+        if update_pw:
+            try:
+                if new_pw != confirm_pw:
+                    raise ValueError("New passwords do not match.")
+                change_password(st.session_state["auth_user"], current_pw, new_pw)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.success("Password updated — other signed-in devices stay signed in.")
+
+        st.markdown("<hr style='margin: 12px 0; border: none; border-top: 1px dashed rgba(160, 130, 220, 0.3);'>", unsafe_allow_html=True)
+        if st.button("🚪 Sign out of Orbnest", key="auth_logout", use_container_width=True):
+            delete_session(st.query_params.get("s"))
+            st.query_params.clear()
+            for _key in ("auth_user", "auth_name", "selected_view", "nav_override"):
+                st.session_state.pop(_key, None)
+            st.rerun()
+
     st.markdown(
         """
-        <div style='margin-top: 24px; padding: 14px; background: #fffdf8; border: 1.5px solid #e8e0d4; border-radius: 14px; font-size: 0.78rem; color: #7a6f63; text-align: center; box-shadow: 0 1px 4px rgba(45,36,24,0.03);'>
-            <div style="font-weight: 800; color: #2d2418; font-size: 0.85rem;">Command Center v1.0.0</div>
-            <div style="margin-top: 2px;">Cream Aesthetic &bull; Local SQLite &bull; Python 3.14</div>
+        <div style='margin-top: 24px; padding: 14px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); border-radius: 18px; font-size: 0.78rem; color: #7a6f63; text-align: center; box-shadow: 0 12px 26px -20px rgba(70,45,90,0.5);'>
+            <div style="font-weight: 850; color: #2d2418; font-size: 0.88rem;">Orbnest v1.1.0</div>
+            <div style="margin-top: 2px; color: #8063b5; font-weight: 650;">your cozy space to stay on track</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
 # 6. View Routing
-active_view = st.session_state["selected_view"]
+active_view = st.session_state.get("selected_view", NAV_OPTIONS[0])
 
-if active_view == "⚡ Executive Dashboard":
-    render_dashboard_view()
+if active_view == "🤖 AI Nova":
+    render_assistant_view()
+elif active_view == "📝 iPad Notes":
+    render_notes_view()
+elif active_view == "⏱️ Study & Focus Partner":
+    render_study_view()
 elif active_view == "📋 Task Management":
     render_tasks_view()
 elif active_view == "💰 Financial Intelligence":
@@ -330,5 +416,11 @@ elif active_view == "🎯 Habit & Streaks":
     render_habits_view()
 elif active_view == "📄 Document Intelligence":
     render_documents_view()
-elif active_view == "🤖 AI Assistant & Voice":
-    render_assistant_view()
+else:
+    # Default to Executive Dashboard with error boundary
+    try:
+        render_dashboard_view()
+    except Exception as exc:
+        st.error(f"Error loading Executive Dashboard: {exc}")
+        import traceback
+        st.code(traceback.format_exc())

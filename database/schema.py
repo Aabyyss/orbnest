@@ -101,6 +101,128 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_messages_session ON chat_messages(session_id);
+
+-- Study & Focus Sessions Table
+CREATE TABLE IF NOT EXISTS study_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject TEXT NOT NULL,
+    duration_minutes INTEGER NOT NULL CHECK(duration_minutes >= 0),
+    session_type TEXT NOT NULL DEFAULT 'Pomodoro' CHECK(session_type IN ('Pomodoro', 'Short Break', 'Long Break', 'Stopwatch', 'Deep Work', 'Custom Timer')),
+    partner_type TEXT NOT NULL DEFAULT 'Rabbit' CHECK(partner_type IN ('Rabbit', 'Fox', 'Koala', 'AI Robot')),
+    notes TEXT DEFAULT '',
+    date TEXT NOT NULL, -- ISO-8601 YYYY-MM-DD
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_study_sessions_date ON study_sessions(date);
+CREATE INDEX IF NOT EXISTS idx_study_sessions_subject ON study_sessions(subject);
+
+-- Study Preferences (daily goal, companion, presets, active session)
+CREATE TABLE IF NOT EXISTS study_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- Daily focus goal history: one row per day the goal changed, so a past day
+-- keeps being scored against the goal that was active on that day.
+CREATE TABLE IF NOT EXISTS study_goal_history (
+    effective_date TEXT PRIMARY KEY, -- ISO-8601 YYYY-MM-DD, the goal applies from this day on
+    goal_minutes INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- Per-subject study targets: deadline plus the hours needed to finish it
+CREATE TABLE IF NOT EXISTS study_targets (
+    subject TEXT PRIMARY KEY,
+    target_date TEXT NOT NULL,      -- ISO-8601 YYYY-MM-DD
+    estimated_minutes INTEGER NOT NULL CHECK(estimated_minutes > 0),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- Optional link between a study session and the document being studied
+CREATE TABLE IF NOT EXISTS study_session_documents (
+    session_id INTEGER PRIMARY KEY,
+    document_id INTEGER NOT NULL,
+    FOREIGN KEY (session_id) REFERENCES study_sessions(id) ON DELETE CASCADE,
+    FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
+
+-- iPad-style Notes Table
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    content TEXT DEFAULT '',
+    folder TEXT NOT NULL DEFAULT 'Notes',
+    is_pinned INTEGER NOT NULL DEFAULT 0,
+    color TEXT DEFAULT '#fef08a',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_notes_folder ON notes(folder);
+CREATE INDEX IF NOT EXISTS idx_notes_updated_at ON notes(updated_at);
+
+-- Monthly Budgets per Category
+CREATE TABLE IF NOT EXISTS budgets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category TEXT NOT NULL,
+    monthly_limit REAL NOT NULL CHECK(monthly_limit >= 0),
+    created_at TEXT NOT NULL,
+    UNIQUE(category)
+);
+
+-- Streak Freezes for Habits
+CREATE TABLE IF NOT EXISTS streak_freezes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    habit_id INTEGER NOT NULL,
+    used_date TEXT NOT NULL, -- ISO-8601 YYYY-MM-DD
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (habit_id) REFERENCES habits(id) ON DELETE CASCADE,
+    UNIQUE(habit_id, used_date)
+);
+
+-- Nova Memory & Strategic User Goals
+CREATE TABLE IF NOT EXISTS user_goals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    target_date TEXT,
+    category TEXT DEFAULT 'General',
+    status TEXT DEFAULT 'Active',
+    created_at TEXT NOT NULL
+);
+
+-- Companion Customizations (Outfits, Mood, Level)
+CREATE TABLE IF NOT EXISTS companion_customizations (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- Flashcards Generated from Documents
+CREATE TABLE IF NOT EXISTS document_flashcards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id INTEGER NOT NULL,
+    front TEXT NOT NULL,
+    back TEXT NOT NULL,
+    page_number INTEGER DEFAULT 1,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
+
+-- Quizzes Generated from Documents
+CREATE TABLE IF NOT EXISTS document_quizzes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id INTEGER NOT NULL,
+    question TEXT NOT NULL,
+    options_json TEXT NOT NULL,
+    answer_index INTEGER NOT NULL,
+    explanation TEXT DEFAULT '',
+    page_number INTEGER DEFAULT 1,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
 """
 
 

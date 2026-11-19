@@ -215,23 +215,31 @@ def get_habit_streak(habit_id: int) -> Dict[str, int]:
     today = date.today()
     yesterday = today - timedelta(days=1)
 
+    # Check for streak freeze dates
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT used_date FROM streak_freezes WHERE habit_id = ?", (habit_id,))
+        frozen_dates = {datetime.strptime(r["used_date"], "%Y-%m-%d").date() for r in cursor.fetchall()}
+
+    valid_streak_dates = completed_dates.union(frozen_dates)
+
     current_streak = 0
     # Determine anchor
-    if today in completed_dates:
+    if today in valid_streak_dates:
         check_day = today
-    elif yesterday in completed_dates:
+    elif yesterday in valid_streak_dates:
         check_day = yesterday
     else:
         check_day = None
 
     if check_day:
-        while check_day in completed_dates:
+        while check_day in valid_streak_dates:
             current_streak += 1
             check_day -= timedelta(days=1)
 
     return {
         "current_streak": current_streak,
-        "longest_streak": longest_streak,
+        "longest_streak": max(longest_streak, current_streak),
     }
 
 
@@ -349,3 +357,115 @@ def get_habit_metrics() -> Dict[str, Any]:
         "longest_current_streak": max_streak,
         "top_habit": top_habit_name,
     }
+
+
+# --------------------------------------------------------------------------- #
+# Streak Freeze & GitHub-Style Heatmap Engine
+# --------------------------------------------------------------------------- #
+
+def use_streak_freeze(habit_id: int, target_date: Optional[str] = None) -> bool:
+    """
+    Applies a streak freeze to shield a habit streak on a missed day (defaults to yesterday or today).
+    Each user gets up to 2 streak freezes per month.
+    """
+    freeze_date = target_date or (date.today() - timedelta(days=1)).isoformat()
+    now_iso = datetime.now().isoformat()
+    current_month = freeze_date[:7]
+
+    with db_session() as conn:
+        cursor = conn.cursor()
+        # Count freezes used this month
+        cursor.execute(
+            "SELECT COUNT(*) as cnt FROM streak_freezes WHERE habit_id = ? AND used_date LIKE ?",
+            (habit_id, f"{current_month}%"),
+        )
+        month_count = cursor.fetchone()["cnt"]
+        if month_count >= 2:
+            return False  # Max 2 freezes per month reached
+
+        cursor.execute(
+            """
+            INSERT OR IGNORE INTO streak_freezes (habit_id, used_date, created_at)
+            VALUES (?, ?, ?)
+            """,
+            (habit_id, freeze_date, now_iso),
+        )
+    return True
+
+
+def get_available_streak_freezes(habit_id: int) -> int:
+    """Returns how many freezes are remaining this month (max 2)."""
+    current_month = date.today().strftime("%Y-%m")
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT COUNT(*) as cnt FROM streak_freezes WHERE habit_id = ? AND used_date LIKE ?",
+            (habit_id, f"{current_month}%"),
+        )
+        used = cursor.fetchone()["cnt"]
+    return max(0, 2 - used)
+
+
+def get_annual_heatmap_data(weeks: int = 16) -> List[Dict[str, Any]]:
+    """
+    Generates a GitHub-style activity matrix of completed habit check-ins
+    over the past N weeks (defaults to 16 weeks / 112 days).
+    Returns list of day dicts with:
+      date, count, level (0 to 4), day_of_week (0=Mon, 6=Sun), week_index
+    """
+    today = date.today()
+    # Align to end of current week (Sunday)
+    days_since_monday = today.weekday()
+    total_days = weeks * 7
+    start_date = today - timedelta(days=total_days - (6 - days_since_monday))
+
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT date, SUM(completed_count) as total_checks
+            FROM habit_logs
+            WHERE date >= ? AND completed_count > 0
+            GROUP BY date
+            """,
+            (start_date.isoformat(),),
+        )
+        counts = {r["date"]: r["total_checks"] for r in cursor.fetchall()}
+
+    grid = []
+    curr = start_date
+    day_idx = 0
+    while curr <= today:
+        ds = curr.isoformat()
+        c = counts.get(ds, 0)
+        # Intensity level (0: none, 1: 1, 2: 2, 3: 3-4, 4: 5+)
+        if c == 0:
+            level = 0
+        elif c == 1:
+            level = 1
+        elif c == 2:
+            level = 2
+        elif c <= 4:
+            level = 3
+        else:
+            level = 4
+
+        grid.append({
+            "date": ds,
+            "day_name": curr.strftime("%a"),
+            "day_of_week": curr.weekday(),
+            "week_index": day_idx // 7,
+            "count": c,
+            "level": level,
+        })
+        curr += timedelta(days=1)
+        day_idx += 1
+
+    return grid
+
+
+def check_all_habits_completed_today() -> bool:
+    """Returns True if user has active habits and all are checked off today."""
+    metrics = get_habit_metrics()
+    return metrics["total_active"] > 0 and metrics["completed_today"] == metrics["total_active"]
+

@@ -25,6 +25,7 @@ def render_hero_banner(
 ) -> None:
     """Renders the top executive glassmorphic hero banner with live status indicator."""
     greeting = get_greeting()
+    user_name = st.session_state.get("auth_name") or st.session_state.get("auth_user") or "Friend"
     now_str = datetime.now().strftime("%A, %B %d, %Y &bull; %I:%M %p")
     badge_html = f"<span class='badge badge-low' style='margin-left: 12px; vertical-align: middle;'><span class='pulse-dot'></span>{badge}</span>" if badge else ""
 
@@ -33,19 +34,19 @@ def render_hero_banner(
         <div class="hero-glass-card">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
                 <div>
-                    <div style="font-size: 0.85rem; font-weight: 800; color: #f08c28; letter-spacing: 0.09em; text-transform: uppercase;">
-                        {greeting}, Commander
+                    <div style="font-size: 0.85rem; font-weight: 800; color: #8f6fd6; letter-spacing: 0.09em; text-transform: uppercase;">
+                        {greeting}, {user_name}
                     </div>
-                    <h1 style="color: #ffffff; font-size: 2.05rem; font-weight: 850; margin: 4px 0 6px 0; letter-spacing: -0.02em;">
+                    <h1 style="color: #241d18; font-size: 2.05rem; font-weight: 850; margin: 4px 0 6px 0; letter-spacing: -0.02em;">
                         {title} {badge_html}
                     </h1>
-                    <p style="color: #f7eed8; font-size: 0.95rem; margin: 0; line-height: 1.5;">
+                    <p style="color: #5c5045; font-size: 0.95rem; margin: 0; line-height: 1.5;">
                         {subtitle}
                     </p>
                 </div>
-                <div style="text-align: right; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); border-radius: 14px; padding: 12px 18px;">
-                    <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em; color: #d8cec0; font-weight: 750;">Local Time</div>
-                    <div style="font-size: 0.94rem; font-weight: 650; color: #ffffff; font-family: 'JetBrains Mono', monospace; margin-top: 3px;">
+                <div style="text-align: right; background: rgba(255,255,255,0.62); border: 1px solid rgba(140,110,180,0.18); border-radius: 18px; padding: 12px 18px; box-shadow: 0 10px 22px -18px rgba(90,60,130,0.6);">
+                    <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em; color: #8a7c6d; font-weight: 750;">Local Time</div>
+                    <div style="font-size: 0.94rem; font-weight: 650; color: #241d18; font-family: 'JetBrains Mono', monospace; margin-top: 3px;">
                         {now_str}
                     </div>
                 </div>
@@ -62,10 +63,10 @@ def render_header(title: str, subtitle: str, badge: str = "Live") -> None:
     st.markdown(
         f"""
         <div class="hero-glass-card" style="padding: 20px 26px; margin-bottom: 20px;">
-            <h1 style="color: #ffffff; font-size: 1.7rem; font-weight: 800; margin: 0; letter-spacing: -0.02em;">
+            <h1 style="color: #241d18; font-size: 1.7rem; font-weight: 800; margin: 0; letter-spacing: -0.02em;">
                 {title} {badge_html}
             </h1>
-            <p style="color: #f7eed8; font-size: 0.92rem; margin-top: 4px; margin-bottom: 0;">
+            <p style="color: #5c5045; font-size: 0.92rem; margin-top: 4px; margin-bottom: 0;">
                 {subtitle}
             </p>
         </div>
@@ -85,7 +86,7 @@ def render_metric_card(
         f"""
         <div class="metric-tile {color}">
             <div class="metric-label">{label}</div>
-            <div class="metric-value">{value}</div>
+            <div class="metric-value{' tight' if len(str(value)) > 12 else ''}">{value}</div>
             <div class="metric-sub">{subtext}</div>
         </div>
         """,

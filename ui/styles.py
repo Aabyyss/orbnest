@@ -1,9 +1,7 @@
 """
-UI Stylesheet & Design System
-Inspired by Extej UI/UX Design Agency & Abron Studio.
-Features luxury architectural warm cream backgrounds (#f7f4ee),
-crisp white elevated cards (#ffffff), glowing warm amber/caramel accents (#e67a1e),
-and ultra-high contrast espresso/charcoal typography (#1c1712) for perfect visibility.
+UI Stylesheet & Design System — layout, spacing and typography only.
+All colour values live in ui/glass_theme.py; anything tinted here is leftover
+structure from the earlier warm theme and is intentionally neutral.
 """
 
 CUSTOM_CSS = """
@@ -16,12 +14,12 @@ CUSTOM_CSS = """
     --bg-surface: #ffffff;
     --bg-card: #ffffff;
     --border-subtle: #eae3d7;
-    --border-highlight: #e67a1e;
+    --border-highlight: #a98bea;
     --text-primary: #1c1712;
     --text-secondary: #4a3e33;
     --text-muted: #726556;
-    --accent-amber: #e67a1e;
-    --accent-gold: #c89524;
+    --accent-amber: #a98bea;
+    --accent-gold: #c9b8ff;
     --accent-emerald: #2e7d5b;
     --accent-rose: #c04848;
     --accent-plum: #7c4d99;
@@ -38,11 +36,11 @@ html, body, [class*="css"], .stApp {
 }
 
 .stApp {
-    background-color: #f7f4ee !important;
+    background-color: #f6f2fd !important;
     background-image:
-        radial-gradient(at 0% 0%, rgba(230, 122, 30, 0.04) 0px, transparent 50%),
-        radial-gradient(at 100% 0%, rgba(200, 149, 36, 0.04) 0px, transparent 50%),
-        radial-gradient(at 50% 100%, rgba(46, 125, 91, 0.03) 0px, transparent 50%);
+        radial-gradient(at 0% 0%, rgba(164, 130, 255, 0.06) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(239, 158, 200, 0.05) 0px, transparent 50%),
+        radial-gradient(at 50% 100%, rgba(120, 180, 220, 0.04) 0px, transparent 50%);
     background-attachment: fixed;
 }
 
@@ -75,7 +73,7 @@ header button[data-testid="baseButton-headerNoPadding"] svg {
 /* Hero Banner Card - Abron Studio Dark Architectural Card */
 .hero-glass-card {
     background: linear-gradient(135deg, #1f1b16 0%, #2b241d 45%, #382e24 100%);
-    border: 1.5px solid rgba(230, 122, 30, 0.3);
+    border: 1.5px solid rgba(164, 130, 255, 0.28);
     border-radius: 20px;
     padding: 26px 32px;
     margin-bottom: 24px;
@@ -93,7 +91,7 @@ header button[data-testid="baseButton-headerNoPadding"] svg {
     content: '';
     position: absolute;
     top: 0; left: 0; right: 0; height: 3px;
-    background: linear-gradient(90deg, transparent, #e67a1e, #f08c28, transparent);
+    background: linear-gradient(90deg, transparent, #c9b8ff, #ef9ec8, transparent);
 }
 
 /* Pulse Status Dot */
@@ -203,8 +201,8 @@ header button[data-testid="baseButton-headerNoPadding"] svg {
 }
 
 .module-card:hover {
-    border-color: #e67a1e !important;
-    box-shadow: 0 8px 26px rgba(230, 122, 30, 0.12) !important;
+    border-color: rgba(164, 130, 255, 0.5) !important;
+    box-shadow: 0 8px 26px rgba(164, 130, 255, 0.14) !important;
     transform: translateY(-3px);
 }
 
@@ -258,57 +256,7 @@ header button[data-testid="baseButton-headerNoPadding"] svg {
 .cmd-alert-info { background: #f0f9ff !important; border-color: #bae6fd !important; color: #0c4a6e !important; }
 .cmd-alert-success { background: #f0fdf4 !important; border-color: #bbf7d0 !important; color: #14532d !important; }
 
-/* Buttons - Crisp Extej Style with Amber Highlights */
-.stButton > button {
-    border-radius: 14px !important;
-    font-weight: 750 !important;
-    letter-spacing: 0.01em !important;
-    border: 1.5px solid #d8cec0 !important;
-    background-color: #ffffff !important;
-    background-image: none !important;
-    color: #1c1712 !important;
-    box-shadow: 0 2px 6px rgba(45, 36, 24, 0.04) !important;
-    transition: all 0.2s cubic-bezier(0.2, 0, 0, 1) !important;
-    padding: 9px 18px !important;
-}
-
-.stButton > button p {
-    color: #1c1712 !important;
-    font-weight: 750 !important;
-}
-
-.stButton > button:hover {
-    border-color: #e67a1e !important;
-    background-color: #fff8f2 !important;
-    color: #d97316 !important;
-    box-shadow: 0 4px 14px rgba(230, 122, 30, 0.16) !important;
-    transform: translateY(-1px) !important;
-}
-
-.stButton > button:hover p {
-    color: #d97316 !important;
-}
-
-/* Primary Action Buttons (Glowing Amber - Extej Primary CTA) */
-.stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #e67a1e 0%, #d97316 100%) !important;
-    border: 1.5px solid #c96510 !important;
-    color: #ffffff !important;
-    box-shadow: 0 4px 14px rgba(230, 122, 30, 0.32) !important;
-}
-
-.stButton > button[kind="primary"] p {
-    color: #ffffff !important;
-    font-weight: 800 !important;
-}
-
-.stButton > button[kind="primary"]:hover {
-    background: linear-gradient(135deg, #f08c28 0%, #e67a1e 100%) !important;
-    border-color: #e67a1e !important;
-    color: #ffffff !important;
-    box-shadow: 0 6px 18px rgba(230, 122, 30, 0.45) !important;
-    transform: translateY(-2px) !important;
-}
+/* Button appearance (shape, colours, hover) lives in ui/glass_theme.py only. */
 
 /* Form Inputs */
 .stTextInput > div > div > input,
@@ -323,8 +271,8 @@ header button[data-testid="baseButton-headerNoPadding"] svg {
 
 .stTextInput > div > div > input:focus,
 .stTextArea > div > div > textarea:focus {
-    border-color: #e67a1e !important;
-    box-shadow: 0 0 0 3px rgba(230, 122, 30, 0.18) !important;
+    border-color: rgba(164, 130, 255, 0.6) !important;
+    box-shadow: 0 0 0 3px rgba(164, 130, 255, 0.2) !important;
 }
 
 /* ========================================================================= */
@@ -365,7 +313,7 @@ section[data-testid="stSidebar"] * {
     margin: 18px 0 12px 6px;
 }
 
-/* EXTEJ STYLE BIGGER & BOLDER SIDEBAR NAVIGATION BUTTONS */
+/* Sidebar navigation: layout and type scale only — colours are in glass_theme. */
 div[data-testid="stSidebar"] .stButton > button {
     display: flex !important;
     align-items: center !important;
@@ -379,10 +327,6 @@ div[data-testid="stSidebar"] .stButton > button {
     font-weight: 800 !important;
     letter-spacing: -0.01em !important;
     text-align: left !important;
-    border: 1.5px solid #eae3d7 !important;
-    background-color: #ffffff !important;
-    color: #1c1712 !important;
-    box-shadow: 0 2px 6px rgba(45, 36, 24, 0.03) !important;
     transition: all 0.22s cubic-bezier(0.2, 0, 0, 1) !important;
     cursor: pointer !important;
 }
@@ -390,37 +334,12 @@ div[data-testid="stSidebar"] .stButton > button {
 div[data-testid="stSidebar"] .stButton > button p {
     font-size: 1.15rem !important;
     font-weight: 800 !important;
-    color: #1c1712 !important;
     margin: 0 !important;
     line-height: 1.4 !important;
 }
 
-/* Inactive button hover: smooth Extej glide */
 div[data-testid="stSidebar"] .stButton > button:hover {
-    background-color: #fff8f2 !important;
-    border-color: #e67a1e !important;
-    color: #d97316 !important;
     transform: translateX(6px) !important;
-    box-shadow: 0 6px 18px rgba(230, 122, 30, 0.14) !important;
-}
-
-div[data-testid="stSidebar"] .stButton > button:hover p {
-    color: #d97316 !important;
-    font-weight: 850 !important;
-}
-
-/* ACTIVE NAVIGATION ITEM (Extej Vibrant Amber Glow with Crisp White Text) */
-div[data-testid="stSidebar"] .stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #e67a1e 0%, #f08c28 100%) !important;
-    border: 1.5px solid #c96510 !important;
-    color: #ffffff !important;
-    box-shadow: 0 6px 20px rgba(230, 122, 30, 0.38) !important;
-    transform: translateX(3px) !important;
-}
-
-div[data-testid="stSidebar"] .stButton > button[kind="primary"] p {
-    color: #ffffff !important;
-    font-weight: 850 !important;
 }
 
 /* Utility buttons inside expanders have a neat, compact height */
@@ -450,8 +369,8 @@ div[data-testid="stSidebar"] .streamlit-expanderHeader {
 }
 
 div[data-testid="stSidebar"] .streamlit-expanderHeader:hover {
-    background-color: #fff8f2 !important;
-    border-color: #e67a1e !important;
+    background-color: #faf6ff !important;
+    border-color: rgba(164, 130, 255, 0.5) !important;
 }
 
 div[data-testid="stSidebar"] .streamlit-expanderContent {
@@ -483,32 +402,7 @@ div[data-testid="stSidebar"] .stRadio label > div:first-child {
     opacity: 0 !important;
 }
 
-/* Top Nav Buttons (Quick Switches) */
-div[data-testid="stHorizontalBlock"] .stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #e67a1e 0%, #d97316 100%) !important;
-    border-color: #c96510 !important;
-    color: #ffffff !important;
-    box-shadow: 0 3px 10px rgba(230, 122, 30, 0.28) !important;
-}
-
-/* Tabs */
-.stTabs [data-baseweb="tab-list"] {
-    gap: 8px;
-    border-bottom: 1.5px solid #eae3d7;
-}
-
-.stTabs [data-baseweb="tab"] {
-    color: #726556 !important;
-    font-weight: 750 !important;
-    font-size: 0.95rem !important;
-    padding: 10px 18px !important;
-    border-radius: 12px 12px 0 0 !important;
-}
-
-.stTabs [data-baseweb="tab"][aria-selected="true"] {
-    color: #e67a1e !important;
-    border-bottom: 3px solid #e67a1e !important;
-}
+/* Top-nav and tab appearance live in ui/glass_theme.py. */
 
 /* Chat messages */
 .stChatMessage {
@@ -534,9 +428,11 @@ div[data-testid="stHorizontalBlock"] .stButton > button[kind="primary"] {
     background: #b0a494;
 }
 
-/* Hide Streamlit error tracebacks — show a gentle fallback instead */
-.stException, .stAlert [data-testid="stNotificationContentError"] {
-    display: none !important;
+/* Error display */
+.stException {
+    border-radius: 14px !important;
+    border: 1.5px solid #fca5a5 !important;
+    background: #fef2f2 !important;
 }
 </style>
 """

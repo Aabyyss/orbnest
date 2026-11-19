@@ -23,12 +23,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 def render_tasks_view() -> None:
     """Renders the simplified, clear, and high-readability task interface."""
-    render_header(
-        title="📋 Task Manager",
-        subtitle="Track commitments with clear priorities, deadlines, and one-click completion",
-        badge="Productivity",
-    )
-
     # 1. Top Metrics Summary Row
     metrics = get_task_metrics()
     c1, c2, c3, c4 = st.columns(4)
@@ -47,12 +41,16 @@ def render_tasks_view() -> None:
     with st.container():
         st.markdown(
             """
-            <div class="cmd-card" style="padding: 18px 22px; margin-bottom: 18px; border-left: 5px solid #e67a1e;">
-                <div style="font-size: 1.08rem; font-weight: 850; color: #1c1712; margin-bottom: 4px;">
-                    ➕ Quick Add Task
-                </div>
-                <div style="font-size: 0.85rem; color: #4a3e33;">
-                    Type your task title, pick a priority and due date, then press Enter or click Add.
+            <div class="cmd-card" style="padding: 16px 22px; margin-bottom: 14px; border-left: 5px solid #a482ff;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <div style="font-size: 1.15rem; font-weight: 850; color: #1c1712;">
+                            ➕ Add Task
+                        </div>
+                        <div style="font-size: 0.88rem; color: #645548; margin-top: 2px;">
+                            Quickly capture what needs to get done. Pick priority &amp; due date, then hit <b>Add Task</b>.
+                        </div>
+                    </div>
                 </div>
             </div>
             """,
@@ -60,20 +58,38 @@ def render_tasks_view() -> None:
         )
 
         with st.form("quick_add_task_form", clear_on_submit=True):
-            f1, f2, f3, f4 = st.columns([2.5, 1, 1, 0.8])
+            f1, f2, f3, f4 = st.columns([3.2, 1.2, 1.2, 1.4])
             with f1:
-                new_title = st.text_input("Task Title", placeholder="e.g. Finish client proposal or call accountant", label_visibility="collapsed")
+                new_title = st.text_input(
+                    "Task Title",
+                    placeholder="✨ What needs to be done? (e.g., Finalize presentation, Review budget)",
+                    label_visibility="collapsed",
+                )
             with f2:
-                new_priority = st.selectbox("Priority", TASK_PRIORITIES, index=1, label_visibility="collapsed")
+                new_priority = st.selectbox(
+                    "Priority",
+                    TASK_PRIORITIES,
+                    index=1,
+                    label_visibility="collapsed",
+                    help="Priority level",
+                )
             with f3:
-                new_due_date = st.date_input("Due Date", value=date.today() + timedelta(days=1), label_visibility="collapsed")
+                new_due_date = st.date_input(
+                    "Due Date",
+                    value=date.today() + timedelta(days=1),
+                    label_visibility="collapsed",
+                    help="Target completion date",
+                )
             with f4:
-                submit_quick = st.form_submit_button("➕ Add", use_container_width=True, type="primary")
+                submit_quick = st.form_submit_button(
+                    "➕ Add Task",
+                    use_container_width=True,
+                    type="primary",
+                )
 
             if submit_quick:
                 if not new_title.strip():
-                    # Silently ignore empty submissions
-                    pass
+                    st.toast("Please type a task title.", icon="⚠️")
                 else:
                     try:
                         create_task(
@@ -82,7 +98,7 @@ def render_tasks_view() -> None:
                             due_date=new_due_date.strftime("%Y-%m-%d"),
                             description="",
                         )
-                        st.toast(f"Task '{new_title}' created successfully!", icon="✅")
+                        st.toast(f"Task '{new_title.strip()}' created successfully!", icon="✅")
                         st.rerun()
                     except Exception:
                         st.toast("Could not create task. Please try again.", icon="⚠️")
@@ -190,7 +206,7 @@ def render_tasks_view() -> None:
                             mark_task_status(task["id"], "Pending")
                             st.rerun()
                     else:
-                        if st.button("✓ Complete", key=f"complete_{task['id']}", use_container_width=True):
+                        if st.button("✓ Complete", key=f"complete_{task['id']}", type="primary", use_container_width=True):
                             mark_task_status(task["id"], "Completed")
                             st.rerun()
 

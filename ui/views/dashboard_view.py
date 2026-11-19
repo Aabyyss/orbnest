@@ -5,7 +5,7 @@ habit progress, interactive module showcases, and proactive smart notifications.
 Optimized for the aesthetic SaaS Light Theme.
 """
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 import streamlit as st
 from ui.components import render_hero_banner, render_metric_card, render_alert_banner, get_priority_badge_html
@@ -20,12 +20,70 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 def render_dashboard_view() -> None:
     """Renders the visually engaging executive command dashboard."""
-    # 1. Top Hero Banner
-    render_hero_banner(
-        title="Personal Command Center",
-        subtitle="Unify productivity, financial health, habits, and multilingual voice intelligence in one hub.",
-        badge="Live & Operational",
+    import datetime as _dt
+    now = _dt.datetime.now()
+    hour = now.hour
+    if 5 <= hour < 12:
+        greeting = "Good morning"
+    elif 12 <= hour < 18:
+        greeting = "Good afternoon"
+    else:
+        greeting = "Good evening"
+    username = st.session_state.get("auth_name") or st.session_state.get("auth_user") or "Friend"
+    now_str = now.strftime("%A, %B %d, %Y &bull; %I:%M %p")
+
+    st.markdown(
+        f"""
+        <div class="orbnest-3d-hero">
+            <div class="orbnest-3d-scene">
+                <div class="orbnest-orbit-ring">
+                    <div class="orbnest-orbit-dot"></div>
+                </div>
+                <div class="orbnest-orb-core"></div>
+                <div class="orbnest-nest-crescent"></div>
+            </div>
+            <div class="orbnest-hero-text">
+                <div class="orbnest-hero-badge"><span class="pulse-dot"></span> {greeting}, {username}</div>
+                <div class="orbnest-hero-title">Orbnest</div>
+                <div class="orbnest-hero-tagline">your cozy space to stay on track</div>
+            </div>
+            <div class="orbnest-hero-time-card">
+                <div class="orbnest-time-label">Operational Pulse</div>
+                <div class="orbnest-time-value">{now_str}</div>
+                <div class="orbnest-status-pill">✨ 3D Space Active</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
+
+    # 2. AI-Written Daily Executive Briefing (Connected across all modules)
+    try:
+        from services.ai_service import generate_ai_daily_briefing
+        briefing = generate_ai_daily_briefing(user_name=username)
+        bullet_items = "".join(f"<div style='margin-bottom: 6px;'>• {b}</div>" for b in briefing["bullets"])
+        st.markdown(
+            f"""
+            <div class="cmd-card" style="padding: 16px 22px; margin-bottom: 16px; border-left: 5px solid #a482ff;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <div style="font-size: 1.08rem; font-weight: 850; color: #1c1712;">
+                        🤖 AI Nova · Daily Executive Briefing
+                    </div>
+                    <div>
+                        <span class="badge" style="background: #f3eeff; color: #7c63c9; border: 1.5px solid #ded3f8; font-weight: 800;">
+                            ✨ Cross-Module Intelligence
+                        </span>
+                    </div>
+                </div>
+                <div style="font-size: 0.90rem; color: #4a3e33; line-height: 1.55;">
+                    {bullet_items}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    except Exception:
+        pass
 
     # 2. Proactive Smart Notifications
     try:
@@ -48,6 +106,100 @@ def render_dashboard_view() -> None:
     task_metrics = get_task_metrics()
     fin_summary = get_financial_summary()
     habit_metrics = get_habit_metrics()
+
+    # Friendly Empty State & Onboarding Helper (If brand new database with 0 items)
+    is_empty_state = (task_metrics["total"] == 0 and fin_summary["all_time_expense"] == 0 and habit_metrics["total_active"] == 0)
+    if is_empty_state:
+        with st.container():
+            st.markdown(
+                """
+                <div class="cmd-card" style="padding: 20px 24px; margin-bottom: 20px; border-left: 5px solid #2e7d5b; background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(240, 253, 244, 0.9)) !important;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <div style="font-size: 1.25rem; font-weight: 850; color: #1c1712;">
+                            🌱 Welcome to Orbnest! Quick 3-Step Setup
+                        </div>
+                        <span class="badge badge-completed">New Space</span>
+                    </div>
+                    <div style="font-size: 0.92rem; color: #4a3e33; margin-bottom: 12px; line-height: 1.5;">
+                        Your command center is clean and ready. You can start capturing your commitments, routines, and goals, or load demo data with one click to explore all live interactive charts:
+                    </div>
+                    <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
+                        <div style="background: rgba(255,255,255,0.85); border: 1px solid #bbf7d0; border-radius: 12px; padding: 8px 14px; font-size: 0.86rem; font-weight: 750; color: #166534;">
+                            1. ⏱️ <b>Set Focus Goal</b> with Nova
+                        </div>
+                        <div style="background: rgba(255,255,255,0.85); border: 1px solid #bbf7d0; border-radius: 12px; padding: 8px 14px; font-size: 0.86rem; font-weight: 750; color: #166534;">
+                            2. 🎯 <b>Add 1 Daily Habit</b>
+                        </div>
+                        <div style="background: rgba(255,255,255,0.85); border: 1px solid #bbf7d0; border-radius: 12px; padding: 8px 14px; font-size: 0.86rem; font-weight: 750; color: #166534;">
+                            3. 📋 <b>Add Priority Tasks</b>
+                        </div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            ob_c1, ob_c2 = st.columns([0.42, 0.58])
+            with ob_c1:
+                if st.button("🌱 Load Demo Data (1-Click Preview)", key="dash_load_demo_data_btn", use_container_width=True, type="primary"):
+                    from datetime import date, timedelta
+                    from services.task_service import create_task, mark_task_status
+                    from services.expense_service import add_transaction
+                    from services.habit_service import create_habit, log_habit_progress
+                    from services.study_service import log_study_session
+
+                    t = date.today()
+                    t_str = t.isoformat()
+                    y_str = (t - timedelta(days=1)).isoformat()
+                    d2_str = (t - timedelta(days=2)).isoformat()
+                    tmrw = (t + timedelta(days=1)).isoformat()
+
+                    # Tasks
+                    create_task("Finish chemistry presentation", "Urgent", tmrw, "Chapter 4 kinetics")
+                    create_task("Review quarterly roadmap & deliverables", "High", tmrw, "Executive sync")
+                    t3 = create_task("Deploy Orbnest v1.2 updates", "Urgent", y_str, "Cross-module intelligence")
+                    mark_task_status(t3, "Completed")
+
+                    # Expenses
+                    add_transaction("Income", "Salary", 185000.0, t_str, "Monthly Direct Deposit")
+                    add_transaction("Expense", "Housing", 55000.0, t_str, "Monthly Rent")
+                    add_transaction("Expense", "Food & Dining", 1500.0, t_str, "Lunch at cafe")
+                    add_transaction("Expense", "Transportation", 3200.0, y_str, "Uber rides")
+                    add_transaction("Expense", "Utilities", 8500.0, d2_str, "Fiber internet")
+
+                    # Habits
+                    h1 = create_habit("Morning Meditation (15m)", "Daily mindfulness", "Daily", 1)
+                    h2 = create_habit("Deep Work Session (2h)", "Uninterrupted focus", "Daily", 1)
+                    h3 = create_habit("Hydration 2L", "Health routine", "Daily", 1)
+                    for d in [t - timedelta(days=i) for i in range(4)]:
+                        log_habit_progress(h1, d.isoformat(), 1)
+                        log_habit_progress(h2, d.isoformat(), 1)
+                    log_habit_progress(h3, t_str, 1)
+
+                    # Focus session
+                    log_study_session("Chemistry", 45, session_type="Pomodoro")
+
+                    st.toast("Demo data generated successfully!", icon="🎉")
+                    st.rerun()
+
+    pace = {"has_targets": False}
+    try:
+        from services.study_service import get_study_metrics, get_pace_briefing
+
+        study_metrics = get_study_metrics()
+        pace = get_pace_briefing()
+    except Exception:
+        study_metrics = {"today_minutes": 0, "daily_goal_minutes": 60, "today_goal_met": False}
+
+    # Deadline pace rides along in the pulse, so it is visible without the Study page
+    if pace.get("has_targets"):
+        due_label = date.fromisoformat(pace["target_date"]).strftime("%b %d")
+        forecast_bit = f" {pace['forecast_text']}" if pace.get("forecast_text") else ""
+        pace_fragment = (
+            f"<br>⏳ <b>Deadline:</b> <b>{pace['subject']}</b> due {due_label} ({pace['timing']}) — "
+            f"need <b>{pace['required_per_day_text']}/day</b>, {pace['status']}.{forecast_bit}"
+        )
+    else:
+        pace_fragment = ""
 
     c1, c2, c3, c4 = st.columns(4)
 
@@ -87,24 +239,86 @@ def render_dashboard_view() -> None:
 
     st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
 
-    # 4. Interactive Command Modules (Light theme card styling with crisp dark headings)
-    st.markdown("### 🚀 Command Workspaces & Intelligence Modules")
-    st.caption("Quickly navigate to specialized operations centers across your productivity ecosystem.")
+    # 4. Interactive Command Workspaces (Clean glass cards without images)
+    st.markdown(
+        """
+        <div style="font-size: 1.15rem; font-weight: 850; color: #1c1712; margin: 8px 0 2px 0;">
+            🚀 Command Workspaces &amp; Intelligence Modules
+        </div>
+        <div style="font-size: 0.86rem; color: #645548; margin-bottom: 12px;">
+            Quickly navigate to specialized operations centers across your cozy Orbnest space.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     feat_cols_1 = st.columns(3)
 
-    # Card 1: Task Intelligence
+    # Card 1: AI Nova
     with feat_cols_1[0]:
-        img_tasks = BASE_DIR / "assets" / "card_tasks.png"
-        if img_tasks.exists():
-            st.image(str(img_tasks), use_container_width=True)
+        st.markdown(
+            """
+            <div class="module-card">
+                <span class="badge" style="background: #f3eeff; color: #7c63c9; border: 1.5px solid #ded3f8; font-weight: 800;">Cozy Companion & Voice</span>
+                <div class="module-card-title">🤖 AI Nova</div>
+                <div class="module-card-desc">
+                    Your personal assistant managing tasks, finances, habits, and voice commands with multilingual replies.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Chat with AI Nova →", key="btn_goto_assistant", use_container_width=True):
+            st.session_state["nav_override"] = "🤖 AI Nova"
+            st.rerun()
+
+    # Card 2: iPad Notes
+    with feat_cols_1[1]:
+        st.markdown(
+            """
+            <div class="module-card">
+                <span class="badge" style="background: #fefce8; color: #a16207; border: 1.5px solid #fef08a; font-weight: 800;">Apple Notes Style</span>
+                <div class="module-card-title">📝 iPad Notes</div>
+                <div class="module-card-desc">
+                    Jot down thoughts, checklists, meeting takeaways, and ideas with folders, pinning, and rich markdown.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Open iPad Notes →", key="btn_goto_notes", use_container_width=True):
+            st.session_state["nav_override"] = "📝 iPad Notes"
+            st.rerun()
+
+    # Card 3: Study Tracker & Digital Partner
+    with feat_cols_1[2]:
+        st.markdown(
+            """
+            <div class="module-card">
+                <span class="badge" style="background: #fdf2f8; color: #be185d; border: 1.5px solid #fbcfe8; font-weight: 800;">Big Clock & Companions</span>
+                <div class="module-card-title">⏱️ Study & Focus Partner</div>
+                <div class="module-card-desc">
+                    Pomodoro & deep work sessions with a luxury clock, custom daily goals, and animated companion Nova.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Open Study Studio →", key="btn_goto_study", use_container_width=True):
+            st.session_state["nav_override"] = "⏱️ Study & Focus Partner"
+            st.rerun()
+
+    feat_cols_2 = st.columns(3)
+
+    # Card 4: Task Intelligence
+    with feat_cols_2[0]:
         st.markdown(
             """
             <div class="module-card">
                 <span class="badge badge-low">Priorities & Deadlines</span>
                 <div class="module-card-title">📋 Task Velocity Manager</div>
                 <div class="module-card-desc">
-                    Track commitments with automated countdowns, priority sorting, and overdue detection.
+                    Track commitments with automated countdowns, priority sorting, and one-click completion.
                 </div>
             </div>
             """,
@@ -114,11 +328,8 @@ def render_dashboard_view() -> None:
             st.session_state["nav_override"] = "📋 Task Management"
             st.rerun()
 
-    # Card 2: Financial Intelligence
-    with feat_cols_1[1]:
-        img_fin = BASE_DIR / "assets" / "card_finance.png"
-        if img_fin.exists():
-            st.image(str(img_fin), use_container_width=True)
+    # Card 5: Financial Intelligence
+    with feat_cols_2[1]:
         st.markdown(
             """
             <div class="module-card">
@@ -135,11 +346,8 @@ def render_dashboard_view() -> None:
             st.session_state["nav_override"] = "💰 Financial Intelligence"
             st.rerun()
 
-    # Card 3: Habit Tracking
-    with feat_cols_1[2]:
-        img_habits = BASE_DIR / "assets" / "card_habits.png"
-        if img_habits.exists():
-            st.image(str(img_habits), use_container_width=True)
+    # Card 6: Habit Tracking
+    with feat_cols_2[2]:
         st.markdown(
             """
             <div class="module-card">
@@ -156,84 +364,33 @@ def render_dashboard_view() -> None:
             st.session_state["nav_override"] = "🎯 Habit & Streaks"
             st.rerun()
 
-    feat_cols_2 = st.columns(3)
-
-    # Card 4: Document Intelligence
-    with feat_cols_2[0]:
-        img_docs = BASE_DIR / "assets" / "card_docs.png"
-        if img_docs.exists():
-            st.image(str(img_docs), use_container_width=True)
-        st.markdown(
-            """
-            <div class="module-card">
-                <span class="badge badge-low">PyMuPDF & RAG</span>
-                <div class="module-card-title">📄 Document Intelligence</div>
-                <div class="module-card-desc">
-                    Ingest PDFs and TXTs to extract key takeaways and perform semantic Q&A.
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        if st.button("Open Document Hub →", key="btn_goto_docs", use_container_width=True):
-            st.session_state["nav_override"] = "📄 Document Intelligence"
-            st.rerun()
-
-    # Card 5: AI Chief of Staff & Voice Intelligence
-    with feat_cols_2[1]:
-        img_ast = BASE_DIR / "assets" / "card_assistant.png"
-        if img_ast.exists():
-            st.image(str(img_ast), use_container_width=True)
-        st.markdown(
-            """
-            <div class="module-card">
-                <span class="badge badge-urgent">Executive LLM Memory</span>
-                <div class="module-card-title">🤖 AI Chief of Staff</div>
-                <div class="module-card-desc">
-                    Conversational agent with direct real-time visibility into your tasks, finances, and habits.
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        if st.button("Chat with Assistant →", key="btn_goto_assistant", use_container_width=True):
-            st.session_state["nav_override"] = "🤖 AI Assistant & Voice"
-            st.rerun()
-
-    # Card 6: Multilingual Voice Console
-    with feat_cols_2[2]:
-        img_voice = BASE_DIR / "assets" / "card_voice.png"
-        if img_voice.exists():
-            st.image(str(img_voice), use_container_width=True)
-        st.markdown(
-            """
-            <div class="module-card">
-                <span class="badge badge-completed">Urdu • Saraiki • EN • KO</span>
-                <div class="module-card-title">🎙️ Voice & Action Console</div>
-                <div class="module-card-desc">
-                    Speak in Urdu, Saraiki, Korean, or English with live action execution and voice feedback.
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        if st.button("Open Voice Console →", key="btn_goto_voice", use_container_width=True):
-            st.session_state["nav_override"] = "🤖 AI Assistant & Voice"
-            st.rerun()
-
     st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
 
     # 5. Execution Health Gauge & Operational Velocity (Extej & Abron Studio Inspired)
     gauge_col, pulse_col = st.columns([1, 1])
     with gauge_col:
-        st.markdown("### ⚡ Execution & Health Gauge")
+        st.markdown(
+            """
+            <div style="font-size: 1.12rem; font-weight: 850; color: #1c1712; margin-bottom: 8px;">
+                ⚡ Execution &amp; Health Gauge
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         st.plotly_chart(build_productivity_gauge(task_metrics["completion_rate"]), use_container_width=True)
 
     with pulse_col:
-        st.markdown("### 📊 Operational Velocity")
+        st.markdown(
+            """
+            <div style="font-size: 1.12rem; font-weight: 850; color: #1c1712; margin-bottom: 8px;">
+                📊 Operational Velocity
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         st.markdown(
             f"""
-            <div class="cmd-card" style="padding: 22px 24px; min-height: 240px; display: flex; flex-direction: column; justify-content: space-between; border-left: 5px solid #e67a1e !important;">
+            <div class="cmd-card" style="padding: 22px 24px; min-height: 240px; display: flex; flex-direction: column; justify-content: space-between; border-left: 5px solid #a482ff !important;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <span style="font-size: 0.80rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #726556;">Command Status</span>
                     <span class="badge badge-completed">● Live &amp; Synced</span>
@@ -247,22 +404,92 @@ def render_dashboard_view() -> None:
                     <div style="flex: 1; background: #f7f4ee; border: 1.5px solid #eae3d7; border-radius: 14px; padding: 12px 14px;">
                         <div style="font-size: 0.72rem; color: #726556; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Habit Leader</div>
                         <div style="font-size: 1.45rem; font-weight: 850; color: #1c1712; margin-top: 2px;">{habit_metrics['longest_current_streak']}d</div>
-                        <div style="font-size: 0.76rem; color: #e67a1e; font-weight: 750; margin-top: 2px;">{habit_metrics['top_habit'][:16]}</div>
+                        <div style="font-size: 0.76rem; color: #7c63c9; font-weight: 750; margin-top: 2px;">{habit_metrics['top_habit'][:16]}</div>
                     </div>
                 </div>
                 <div style="font-size: 0.84rem; color: #4a3e33; line-height: 1.45; background: #fffdfa; border: 1px dashed #d8cec0; border-radius: 10px; padding: 8px 12px;">
-                    💡 <b>Executive Pulse:</b> You have <b>{task_metrics['active']} active commitments</b> ({task_metrics['overdue']} overdue) with a <b>{fin_summary['savings_rate']}% monthly savings rate</b>.
+                    💡 <b>Executive Pulse:</b> You have <b>{task_metrics['active']} active commitments</b> ({task_metrics['overdue']} overdue) with a <b>{fin_summary['savings_rate']}% monthly savings rate</b>.<br>
+                    🎯 <b>Focus:</b> <b>{study_metrics['today_minutes']} / {study_metrics['daily_goal_minutes']} min</b> today — {'goal reached' if study_metrics['today_goal_met'] else 'goal pending'}.{pace_fragment}
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
+    # 5B. 7-Day Productivity Trend & Today's Timeline
+    st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
+    trend_col, timeline_col = st.columns([1.1, 0.9])
+
+    with trend_col:
+        st.markdown(
+            """
+            <div style="font-size: 1.12rem; font-weight: 850; color: #1c1712; margin-bottom: 8px;">
+                📈 Weekly Velocity &amp; Focus Trend
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        try:
+            from services.analytics_service import build_weekly_trend_chart
+            st.plotly_chart(build_weekly_trend_chart(), use_container_width=True)
+        except Exception:
+            pass
+
+    with timeline_col:
+        st.markdown(
+            """
+            <div style="font-size: 1.12rem; font-weight: 850; color: #1c1712; margin-bottom: 8px;">
+                ⏱️ Today's Action Timeline
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        try:
+            from services.analytics_service import get_today_timeline
+            t_events = get_today_timeline()
+            if not t_events:
+                st.markdown(
+                    """
+                    <div class="cmd-card" style="padding: 24px; text-align: center; border-radius: 20px;">
+                        <div style="font-size: 1.8rem; margin-bottom: 6px;">☕</div>
+                        <div style="font-weight: 800; color: #2d2418;">Timeline Clear Today</div>
+                        <div style="font-size: 0.85rem; color: #726556; margin-top: 4px;">Log a focus session, complete a task, or check a habit to see it charted here!</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+            else:
+                for ev in t_events[:5]:
+                    st.markdown(
+                        f"""
+                        <div class="cmd-card" style="padding: 12px 16px; margin-bottom: 8px; border-left: 4px solid {ev['color']} !important; display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <span style="font-size: 0.82rem; font-weight: 800; color: #6d54a8;">{ev['time']}</span> · 
+                                <span style="font-weight: 800; color: #1c1712; font-size: 0.92rem;">{ev['icon']} {ev['title']}</span>
+                                <div style="font-size: 0.78rem; color: #726556; margin-top: 2px;">{ev['detail']}</div>
+                            </div>
+                            <span class="badge" style="background: rgba(164,130,255,0.12); color: #6d54a8; font-size: 0.70rem;">{ev['tag']}</span>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+        except Exception:
+            pass
+
+    st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
+
     # 6. Urgent Task Watchlist & Today's Habit Matrix
     bot_col1, bot_col2 = st.columns([1.2, 1.0])
 
     with bot_col1:
-        st.markdown("### ⏳ High Priority & Overdue Deliverables")
+        st.markdown(
+            """
+            <div style="font-size: 1.12rem; font-weight: 850; color: #1c1712; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+                <span>⏳</span><span>High Priority &amp; Overdue Deliverables</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         try:
             urgent_tasks = get_all_tasks(priority="Urgent") + get_all_tasks(priority="High")
             active_urgent = [t for t in urgent_tasks if t["status"] != "Completed"][:5]
@@ -292,16 +519,21 @@ def render_dashboard_view() -> None:
                             <span style="font-weight: 800; color: #1c1712; font-size: 0.98rem;">{t['title']}</span>
                             <span style="margin-left: 8px;">{badge_p}</span>
                         </div>
-                        <div style="font-size: 0.82rem; font-weight: 700; color: {'#8c1d1d' if t['is_overdue'] else '#726556'};">
-                            {overdue_mark}
-                        </div>
+                        <div style="font-size: 0.82rem; font-weight: 700; color: {'#8c1d1d' if t['is_overdue'] else '#726556'};">{overdue_mark}</div>
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
 
     with bot_col2:
-        st.markdown("### 🎯 Today's Habit Check-in")
+        st.markdown(
+            """
+            <div style="font-size: 1.12rem; font-weight: 850; color: #1c1712; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+                <span>🎯</span><span>Today's Habit Check-in</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         try:
             matrix = get_weekly_matrix()
             habits_data = matrix.get("habits", [])

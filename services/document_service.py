@@ -197,3 +197,192 @@ def search_document_chunks(query: str, doc_id: Optional[int] = None, top_k: int 
     # Sort descending by relevance score
     scored.sort(key=lambda x: x["relevance_score"], reverse=True)
     return scored[:top_k]
+
+
+# --------------------------------------------------------------------------- #
+# Document Flashcards & Interactive Quiz Generator
+# --------------------------------------------------------------------------- #
+
+def generate_flashcards_from_doc(doc_id: int, count: int = 6) -> List[Dict[str, Any]]:
+    """
+    Extracts high-yield concepts and definitions from a document to generate flashcards.
+    """
+    doc = get_document_by_id(doc_id)
+    if not doc:
+        return []
+
+    # Check if flashcards already generated
+    existing = get_document_flashcards(doc_id)
+    if existing:
+        return existing
+
+    text = doc["content_text"]
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    flashcards = []
+    now_iso = datetime.now().isoformat()
+
+    # Look for definition patterns ("is defined as", "means", "refers to", "is a", "Key concept:")
+    patterns = [
+        r"([A-Za-z0-9\s\-]{3,35})\s+(?:is defined as|refers to|is characterized by|means)\s+([^.!?]{20,200})",
+        r"([A-Za-z0-9\s\-]{3,30})\s+(?:is a|is an|are)\s+([^.!?]{20,200})",
+        r"(?:Note|Important|Key|Summary):\s*([^.!?]{20,180})",
+    ]
+
+    for p in patterns:
+        for match in re.finditer(p, text, re.IGNORECASE):
+            if len(flashcards) >= count:
+                break
+            if len(match.groups()) == 2:
+                front = match.group(1).strip().capitalize()
+                back = match.group(2).strip().capitalize()
+                if len(front) >= 3 and len(back) >= 15:
+                    flashcards.append({"front": front, "back": back, "page": 1})
+            elif len(match.groups()) == 1:
+                front = "Key Takeaway"
+                back = match.group(1).strip().capitalize()
+                flashcards.append({"front": front, "back": back, "page": 1})
+
+    # If heuristic found fewer than count, create summary card slices
+    if len(flashcards) < 3 and len(sentences) >= 2:
+        for idx in range(min(count - len(flashcards), len(sentences) // 2)):
+            s = sentences[idx * 2].strip()
+            if len(s) > 30:
+                words = s.split()
+                front = " ".join(words[:4]) + "..."
+                back = s
+                flashcards.append({"front": front, "back": back, "page": 1})
+
+    # Persist flashcards
+    with db_session() as conn:
+        cursor = conn.cursor()
+        for fc in flashcards:
+            cursor.execute(
+                """
+                INSERT INTO document_flashcards (document_id, front, back, page_number, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (doc_id, fc["front"], fc["back"], fc.get("page", 1), now_iso),
+            )
+
+    return get_document_flashcards(doc_id)
+
+
+def get_document_flashcards(doc_id: int) -> List[Dict[str, Any]]:
+    """Retrieves all flashcards associated with a document."""
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, document_id, front, back, page_number, created_at FROM document_flashcards WHERE document_id = ? ORDER BY id ASC",
+            (doc_id,),
+        )
+        return [dict(r) for r in cursor.fetchall()]
+
+
+def generate_quiz_from_doc(doc_id: int, count: int = 4) -> List[Dict[str, Any]]:
+    """
+    Generates multiple-choice quiz questions based on the document content.
+    """
+    doc = get_document_by_id(doc_id)
+    if not doc:
+        return []
+
+    existing = get_document_quizzes(doc_id)
+    if existing:
+        return existing
+
+    import json
+    text = doc["content_text"]
+    now_iso = datetime.now().isoformat()
+    quizzes = []
+
+    # Heuristic question synthesis from flashcards or core concepts
+    fcs = generate_flashcards_from_doc(doc_id, count=count + 2)
+    if fcs:
+        for i, fc in enumerate(fcs[:count]):
+            correct = fc["back"]
+            # Create plausible distractors
+            distractors = [
+                f"An unrelated principle not detailed in {doc['filename']}.",
+                "A temporary state that only applies under edge conditions.",
+                "The inverse opposite of the core premise discussed.",
+            ]
+            options = [correct] + distractors
+            # Shuffle options
+            import random
+            random.seed(i + doc_id)
+            indices = list(range(4))
+            random.shuffle(indices)
+            shuffled_opts = [options[idx] for idx in indices]
+            ans_idx = shuffled_opts.index(correct)
+
+            quizzes.append({
+                "question": f"What best describes or defines '{fc['front']}' in {doc['filename']}?",
+                "options_json": json.dumps(shuffled_opts),
+                "answer_index": ans_idx,
+                "explanation": f"Based on the document text: {correct[:180]}...",
+                "page": fc.get("page_number", 1),
+            })
+
+    # Persist quizzes
+    with db_session() as conn:
+        cursor = conn.cursor()
+        for q in quizzes:
+            cursor.execute(
+                """
+                INSERT INTO document_quizzes (document_id, question, options_json, answer_index, explanation, page_number, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (doc_id, q["question"], q["options_json"], q["answer_index"], q["explanation"], q["page"], now_iso),
+            )
+
+    return get_document_quizzes(doc_id)
+
+
+def get_document_quizzes(doc_id: int) -> List[Dict[str, Any]]:
+    """Retrieves all quiz questions for a document."""
+    import json
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, document_id, question, options_json, answer_index, explanation, page_number FROM document_quizzes WHERE document_id = ? ORDER BY id ASC",
+            (doc_id,),
+        )
+        rows = cursor.fetchall()
+
+    results = []
+    for r in rows:
+        d = dict(r)
+        d["options"] = json.loads(d["options_json"])
+        results.append(d)
+    return results
+
+
+def answer_document_query_with_citations(query: str, doc_id: Optional[int] = None) -> Dict[str, Any]:
+    """
+    Retrieves relevant passages and constructs an answer with explicit [Page X] citations.
+    """
+    chunks = search_document_chunks(query, doc_id=doc_id, top_k=3)
+    if not chunks:
+        return {
+            "answer": "No relevant sections found in your uploaded documents for this question. Try uploading more study material or rephrasing your search keywords.",
+            "citations": [],
+        }
+
+    citations = []
+    context_blocks = []
+    for c in chunks:
+        # Approximate page from chunk index (approx 400 words / page)
+        page_est = max(1, (c["chunk_index"] * 400) // 500 + 1)
+        cite_tag = f"[{c['filename']} · Page {page_est}]"
+        citations.append(cite_tag)
+        context_blocks.append(f"{cite_tag}:\n\"{c['chunk_text'][:280]}...\"")
+
+    answer_body = f"Based on {len(chunks)} verified passage(s) in your library:\n\n"
+    for cb in context_blocks:
+        answer_body += f"• {cb}\n\n"
+
+    return {
+        "answer": answer_body.strip(),
+        "citations": list(dict.fromkeys(citations)),
+    }
+

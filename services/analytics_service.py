@@ -14,7 +14,7 @@ PAPER_BG_COLOR = "rgba(0,0,0,0)"
 FONT_COLOR = "#1c1712"  # Ultra-high contrast deep espresso charcoal
 GRID_COLOR = "rgba(234, 227, 215, 0.6)"  # Subtle architectural grid
 
-PALETTE_PRIMARY = "#e67a1e"   # Glowing Extej Amber/Caramel
+PALETTE_PRIMARY = "#8f6fd6"   # Pastel violet brand
 PALETTE_SUCCESS = "#2e7d5b"   # Architectural Sage Emerald
 PALETTE_WARNING = "#e67a1e"   # Warm Amber
 PALETTE_DANGER = "#c04848"    # Terracotta Crimson
@@ -153,3 +153,197 @@ def build_priority_distribution_chart(priority_counts: Dict[str, int]) -> go.Fig
         height=220,
     )
     return _apply_theme(fig, height=220)
+
+
+# --------------------------------------------------------------------------- #
+# Weekly Productivity Trend & Today's Timeline
+# --------------------------------------------------------------------------- #
+
+def build_weekly_trend_chart(days: int = 7) -> go.Figure:
+    """
+    Builds a stylish multi-metric rolling trend comparing daily focus minutes
+    and completed tasks over the last N days.
+    """
+    from datetime import date, timedelta
+    from database.connection import db_session
+
+    today = date.today()
+    date_list = [today - timedelta(days=i) for i in reversed(range(days))]
+    date_strs = [d.isoformat() for d in date_list]
+    day_labels = [d.strftime("%a %d") for d in date_list]
+
+    with db_session() as conn:
+        cursor = conn.cursor()
+        # Daily focus minutes
+        cursor.execute(
+            """
+            SELECT date, SUM(duration_minutes) as total_min
+            FROM study_sessions
+            WHERE date >= ? AND date <= ? AND session_type NOT IN ('Short Break', 'Long Break')
+            GROUP BY date
+            """,
+            (date_strs[0], date_strs[-1]),
+        )
+        study_map = {r["date"]: r["total_min"] for r in cursor.fetchall()}
+
+        # Daily completed tasks
+        cursor.execute(
+            """
+            SELECT substr(completed_at, 1, 10) as c_date, COUNT(*) as cnt
+            FROM tasks
+            WHERE status = 'Completed' AND completed_at IS NOT NULL
+            GROUP BY c_date
+            """
+        )
+        task_map = {r["c_date"]: r["cnt"] for r in cursor.fetchall()}
+
+    focus_vals = [study_map.get(ds, 0) for ds in date_strs]
+    task_vals = [task_map.get(ds, 0) for ds in date_strs]
+
+    fig = go.Figure()
+
+    # Focus area trace
+    fig.add_trace(go.Scatter(
+        x=day_labels,
+        y=focus_vals,
+        name="Focus Minutes",
+        mode="lines+markers",
+        line=dict(color="#a482ff", width=3, shape="spline"),
+        fill="tozeroy",
+        fillcolor="rgba(164, 130, 255, 0.14)",
+        hovertemplate="<b>%{x}</b><br>Focus: %{y} min<extra></extra>",
+    ))
+
+    # Tasks completed line trace
+    fig.add_trace(go.Bar(
+        x=day_labels,
+        y=task_vals,
+        name="Tasks Completed",
+        marker_color="rgba(46, 125, 91, 0.65)",
+        opacity=0.75,
+        hovertemplate="<b>%{x}</b><br>Tasks Done: %{y}<extra></extra>",
+        yaxis="y2",
+    ))
+
+    fig.update_layout(
+        title="7-Day Focus & Velocity Pulse",
+        margin=dict(l=20, r=20, t=40, b=20),
+        height=260,
+        yaxis=dict(title="Focus (min)", showgrid=True, gridcolor=GRID_COLOR),
+        yaxis2=dict(
+            title="Tasks Done",
+            overlaying="y",
+            side="right",
+            showgrid=False,
+            rangemode="tozero",
+        ),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    )
+    return _apply_theme(fig, height=260)
+
+
+def get_today_timeline() -> List[Dict[str, Any]]:
+    """
+    Gathers all activities recorded today (study sessions, completed tasks,
+    logged expenses, habit check-ins) into a sorted chronological timeline.
+    """
+    from datetime import date
+    from database.connection import db_session
+
+    today_str = date.today().isoformat()
+    events = []
+
+    with db_session() as conn:
+        cursor = conn.cursor()
+
+        # 1. Study sessions today
+        cursor.execute(
+            """
+            SELECT subject, duration_minutes, session_type, created_at
+            FROM study_sessions
+            WHERE date = ?
+            ORDER BY created_at DESC
+            """,
+            (today_str,),
+        )
+        for r in cursor.fetchall():
+            time_str = r["created_at"][11:16] if len(r["created_at"]) >= 16 else "Today"
+            events.append({
+                "time": time_str,
+                "icon": "⏱️",
+                "title": f"Focus Session: {r['subject']}",
+                "detail": f"{r['duration_minutes']} min {r['session_type']}",
+                "tag": "Study",
+                "color": "#a482ff",
+            })
+
+        # 2. Tasks completed today
+        cursor.execute(
+            """
+            SELECT title, priority, completed_at
+            FROM tasks
+            WHERE status = 'Completed' AND completed_at LIKE ?
+            ORDER BY completed_at DESC
+            """,
+            (f"{today_str}%",),
+        )
+        for r in cursor.fetchall():
+            time_str = r["completed_at"][11:16] if len(r["completed_at"]) >= 16 else "Today"
+            events.append({
+                "time": time_str,
+                "icon": "✅",
+                "title": f"Completed: {r['title']}",
+                "detail": f"Priority: {r['priority']}",
+                "tag": "Task",
+                "color": "#2e7d5b",
+            })
+
+        # 3. Expenses logged today
+        cursor.execute(
+            """
+            SELECT type, category, amount, description, created_at
+            FROM expenses
+            WHERE date = ?
+            ORDER BY created_at DESC
+            """,
+            (today_str,),
+        )
+        for r in cursor.fetchall():
+            time_str = r["created_at"][11:16] if len(r["created_at"]) >= 16 else "Today"
+            is_inc = (r["type"] == "Income")
+            sign = "+" if is_inc else "-"
+            events.append({
+                "time": time_str,
+                "icon": "💵" if is_inc else "💸",
+                "title": f"{r['type']}: {r['category']}",
+                "detail": f"{sign}Rs. {r['amount']:,.0f} · {r['description'] or 'Logged'}",
+                "tag": "Finance",
+                "color": "#10b981" if is_inc else "#f43f5e",
+            })
+
+        # 4. Habits logged today
+        cursor.execute(
+            """
+            SELECT h.name, l.created_at
+            FROM habit_logs l
+            JOIN habits h ON l.habit_id = h.id
+            WHERE l.date = ? AND l.completed_count > 0
+            ORDER BY l.created_at DESC
+            """,
+            (today_str,),
+        )
+        for r in cursor.fetchall():
+            time_str = r["created_at"][11:16] if len(r["created_at"]) >= 16 else "Today"
+            events.append({
+                "time": time_str,
+                "icon": "🎯",
+                "title": f"Habit Checked: {r['name']}",
+                "detail": "Streak maintained",
+                "tag": "Habit",
+                "color": "#f59e0b",
+            })
+
+    # Sort reverse chronological
+    events.sort(key=lambda x: x["time"], reverse=True)
+    return events
+
