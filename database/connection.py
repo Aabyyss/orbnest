@@ -34,6 +34,24 @@ def active_db_path() -> Path:
     return Path(getattr(_state, "path", Path(DB_PATH)))
 
 
+def db_signature() -> tuple:
+    """
+    A cheap fingerprint of the active database, used as a cache key.
+
+    In WAL mode the committed data lands in the ``-wal`` file first, so the main
+    file's mtime alone is not enough to notice a write.
+    """
+    path = active_db_path()
+    parts: list = [str(path)]
+    for candidate in (path, Path(f"{path}-wal")):
+        try:
+            info = candidate.stat()
+            parts.extend([info.st_mtime_ns, info.st_size])
+        except OSError:
+            parts.extend([0, 0])
+    return tuple(parts)
+
+
 def get_db_connection() -> sqlite3.Connection:
     """
     Creates and configures a SQLite connection.

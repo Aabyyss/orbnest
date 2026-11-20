@@ -227,9 +227,12 @@ CREATE TABLE IF NOT EXISTS document_quizzes (
 
 
 def init_db() -> None:
-    """Initializes the database by executing table creation statements."""
+    """Creates the base tables, then applies any pending schema migrations."""
+    from database.migrations import run_migrations
+
     with db_session() as conn:
         conn.executescript(SCHEMA_SQL)
+        run_migrations(conn)
 
 
 if __name__ == "__main__":
