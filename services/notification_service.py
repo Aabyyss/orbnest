@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from typing import List, Dict, Any
 from config.settings import STUDY_GOAL_NUDGE_HOUR
 from services.task_service import get_overdue_tasks, get_upcoming_tasks, get_task_metrics
-from services.expense_service import get_financial_summary
+from services.expense_service import format_currency, get_financial_summary
 from services.habit_service import get_habits, get_habit_metrics
 from database.connection import db_session
 
@@ -165,10 +165,68 @@ def get_active_notifications() -> List[Dict[str, Any]]:
             "level": "danger",
             "icon": "💸",
             "title": "Monthly Spending Deficit",
-            "message": f"Expenses exceed income by ${deficit:,.2f} for this month.",
+            "message": f"Expenses exceed income by {format_currency(deficit)} for this month.",
             "category": "Expenses",
             "view": "Expenses",
         })
+
+    # 4b. Category budgets — the same thresholds the Finance page draws
+    try:
+        from services.expense_service import get_budget_status
+
+        for row in get_budget_status():
+            if row["budget"] <= 0:
+                continue
+            if row["is_exceeded"]:
+                notifications.append({
+                    "level": "danger",
+                    "icon": "🚨",
+                    "title": f"{row['category']} budget exceeded",
+                    "message": (
+                        f"{format_currency(row['spent'])} of {format_currency(row['budget'])} spent "
+                        f"({row['percentage']}%) — {format_currency(abs(row['remaining']))} over the limit."
+                    ),
+                    "category": "Expenses",
+                    "view": "Expenses",
+                })
+            elif row["is_warning"]:
+                notifications.append({
+                    "level": "warning",
+                    "icon": "⚠️",
+                    "title": f"{row['category']} budget almost used",
+                    "message": (
+                        f"{row['percentage']}% of {format_currency(row['budget'])} used · "
+                        f"{format_currency(row['remaining'])} left this month."
+                    ),
+                    "category": "Expenses",
+                    "view": "Expenses",
+                })
+    except Exception:
+        pass
+
+    # 4c. Recurring commitments falling due today
+    try:
+        from services.recurring_service import due_today
+
+        rules = due_today()
+        if rules:
+            task_rules = [r["title"] for r in rules if r["kind"] == "task"]
+            expense_rules = [r["title"] for r in rules if r["kind"] == "expense"]
+            parts = []
+            if task_rules:
+                parts.append("task: " + ", ".join(task_rules[:3]))
+            if expense_rules:
+                parts.append("payment: " + ", ".join(expense_rules[:3]))
+            notifications.append({
+                "level": "info",
+                "icon": "🔁",
+                "title": f"{len(rules)} Recurring Item{'s' if len(rules) > 1 else ''} Today",
+                "message": " · ".join(parts) + ".",
+                "category": "Today",
+                "view": "Today",
+            })
+    except Exception:
+        pass
 
     return notifications
 
@@ -209,7 +267,7 @@ def generate_daily_briefing() -> str:
         "",
         f"- **Productivity**: You have **{task_metrics['active']} active tasks** ({task_metrics['due_today']} due today, {task_metrics['overdue']} overdue). Current completion rate is **{task_metrics['completion_rate']}%**.",
         f"- **Habits & Discipline**: **{habit_metrics['completed_today']} of {habit_metrics['total_active']}** habits completed today ({habit_metrics['today_completion_rate']}%). Top active streak is **{habit_metrics['longest_current_streak']} days** ({habit_metrics['top_habit']}).",
-        f"- **Financial Snapshot**: Current month income is **${fin_summary['monthly_income']:,.2f}** vs expenses of **${fin_summary['monthly_expense']:,.2f}** (Net: **${fin_summary['monthly_net']:,.2f}**, Savings Rate: **{fin_summary['savings_rate']}%**).",
+        f"- **Financial Snapshot**: Current month income is **{format_currency(fin_summary['monthly_income'])}** vs expenses of **{format_currency(fin_summary['monthly_expense'])}** (Net: **{format_currency(fin_summary['monthly_net'])}**, Savings Rate: **{fin_summary['savings_rate']}%**).",
         study_line,
     ]
     if pace_line:

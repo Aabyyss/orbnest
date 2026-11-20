@@ -239,6 +239,29 @@ def get_upcoming_tasks(days_ahead: int = 7) -> List[Dict[str, Any]]:
         return tasks
 
 
+def get_task_focus_minutes() -> Dict[int, int]:
+    """
+    Focus minutes logged against each task, from the study ledger.
+
+    Returns ``{task_id: minutes}``; empty when the schema has no task link yet.
+    """
+    try:
+        with db_session() as conn:
+            rows = conn.execute(
+                "SELECT task_id, SUM(duration_minutes) AS mins FROM study_sessions "
+                "WHERE task_id IS NOT NULL AND session_type NOT IN ('Short Break', 'Long Break') "
+                "GROUP BY task_id"
+            ).fetchall()
+    except Exception:
+        return {}
+    return {int(r["task_id"]): int(r["mins"] or 0) for r in rows}
+
+
+def get_open_tasks_for_focus() -> List[Dict[str, Any]]:
+    """Open tasks, newest deadline first — used to pick what a session was for."""
+    return get_all_tasks(status="Pending", sort_by="due_date ASC")
+
+
 def get_task_metrics() -> Dict[str, Any]:
     """
     Aggregates comprehensive task metrics for statistics and analytics cards.

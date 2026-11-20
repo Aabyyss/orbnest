@@ -338,12 +338,36 @@ def get_budget_status(month: Optional[str] = None) -> List[Dict[str, Any]]:
     return status_list
 
 
-def format_currency(amount: float, currency: str = "PKR") -> str:
-    """Formats numbers with either PKR (Rs.) or USD ($)."""
+def format_currency(amount: float, currency: str | None = None) -> str:
+    """
+    Formats a number in the account's currency.
+
+    ``currency`` may be passed explicitly; otherwise the preference saved by the
+    account is used (PKR by default), so the dashboard, briefing, notifications
+    and expense page all agree.
+    """
+    if currency is None:
+        from services.preferences import get_currency
+
+        currency = get_currency()
     curr = currency.upper().strip()
     if curr == "PKR":
-        return f"Rs. {amount:,.0f}" if amount.is_integer() else f"Rs. {amount:,.2f}"
+        return f"Rs. {amount:,.0f}" if float(amount).is_integer() else f"Rs. {amount:,.2f}"
     return f"${amount:,.2f}"
+
+
+def get_currency_preference() -> str:
+    """The saved display currency for this account."""
+    from services.preferences import get_currency
+
+    return get_currency()
+
+
+def set_currency_preference(code: str) -> str:
+    """Saves the display currency so every module formats money the same way."""
+    from services.preferences import set_currency
+
+    return set_currency(code)
 
 
 # --------------------------------------------------------------------------- #

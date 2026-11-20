@@ -138,9 +138,13 @@ def log_study_session(
     partner_type: str = "Rabbit",
     notes: str = "",
     date_str: str | None = None,
+    task_id: int | None = None,
 ) -> int:
     """
     Logs a completed study or focus session into the database.
+
+    ``task_id`` optionally names the task this focus block belonged to, so the
+    task board can show how much real focus each commitment received.
     """
     cleaned_subject = (subject or "").strip() or "General Study"
     cleaned_duration = max(1, int(duration_minutes))
@@ -149,22 +153,36 @@ def log_study_session(
     effective_date = date_str or date.today().isoformat()
     now_iso = datetime.now().isoformat()
 
+    columns = [
+        "subject",
+        "duration_minutes",
+        "session_type",
+        "partner_type",
+        "notes",
+        "date",
+        "created_at",
+    ]
+    values: list[Any] = [
+        cleaned_subject,
+        cleaned_duration,
+        cleaned_type,
+        normalized_partner,
+        (notes or "").strip(),
+        effective_date,
+        now_iso,
+    ]
+    # Only reference task_id when it is used, so databases that have not
+    # migrated yet keep logging sessions exactly as before.
+    if task_id is not None:
+        columns.append("task_id")
+        values.append(int(task_id))
+
     with db_session() as conn:
         cursor = conn.cursor()
+        placeholders = ", ".join("?" for _ in columns)
         cursor.execute(
-            """
-            INSERT INTO study_sessions (subject, duration_minutes, session_type, partner_type, notes, date, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                cleaned_subject,
-                cleaned_duration,
-                cleaned_type,
-                normalized_partner,
-                (notes or "").strip(),
-                effective_date,
-                now_iso,
-            ),
+            f"INSERT INTO study_sessions ({', '.join(columns)}) VALUES ({placeholders})",
+            tuple(values),
         )
         new_session_id = cursor.lastrowid
 
@@ -182,15 +200,18 @@ def log_study_session(
                     toggle_habit_log(h["id"], effective_date, target_count=h["target_count"])
                     break
 
-            # 2. Task completion auto-count: search for pending tasks matching subject
+            # 2. Task completion: an explicitly linked task is completed; otherwise
+            # keep the older behaviour of matching the subject against open titles.
             from services.task_service import get_all_tasks, mark_task_status
-            pending_tasks = get_all_tasks(status="Pending")
-            for t in pending_tasks:
-                t_title_lower = t["title"].lower()
-                if subj_lower in t_title_lower or (t["description"] and subj_lower in t["description"].lower()):
-                    # Mark task completed
-                    mark_task_status(t["id"], "Completed")
-                    break
+            if task_id is not None:
+                mark_task_status(int(task_id), "Completed")
+            else:
+                pending_tasks = get_all_tasks(status="Pending")
+                for t in pending_tasks:
+                    t_title_lower = t["title"].lower()
+                    if subj_lower in t_title_lower or (t["description"] and subj_lower in t["description"].lower()):
+                        mark_task_status(t["id"], "Completed")
+                        break
         except Exception:
             pass  # Silently ensure session logging never fails
 
