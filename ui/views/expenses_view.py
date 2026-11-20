@@ -119,13 +119,13 @@ def render_expenses_view() -> None:
                 b_cat = b["category"]
                 b_icon = CATEGORY_ICONS.get(b_cat, "📦")
                 b_pct = b["percentage"]
-                b_color = "#c04848" if b["exceeded"] else ("#e67a1e" if b["warning"] else "#2e7d5b")
+                b_color = "#c04848" if b["is_exceeded"] else ("#e67a1e" if b["is_warning"] else "#2e7d5b")
                 st.markdown(
                     f"""
                     <div style="margin-bottom: 10px;">
                         <div style="display: flex; justify-content: space-between; font-size: 0.84rem; font-weight: 750; margin-bottom: 4px;">
                             <span>{b_icon} {b_cat}</span>
-                            <span style="color: {b_color};">{format_currency(b['spent'], curr_code)} / {format_currency(b['monthly_limit'], curr_code)} ({b_pct}%)</span>
+                            <span style="color: {b_color};">{format_currency(b['spent'], curr_code)} / {format_currency(b['budget'], curr_code)} ({b_pct}%)</span>
                         </div>
                         <div style="background: #f0eae1; border-radius: 6px; height: 8px; overflow: hidden;">
                             <div style="background: {b_color}; width: {min(b_pct, 100)}%; height: 100%; border-radius: 6px;"></div>
@@ -215,6 +215,48 @@ def render_expenses_view() -> None:
                     st.rerun()
                 except Exception:
                     st.toast("Could not record transaction. Please check your inputs.", icon="⚠️")
+
+    # 5b. Import a spreadsheet export instead of re-typing history
+    with st.expander("📥 Import transactions from CSV", expanded=False):
+        st.caption(
+            "Expected headers: `date`, `type` (Expense/Income), `category`, `amount`, `description`. "
+            "Dates may be YYYY-MM-DD or DD/MM/YYYY."
+        )
+        import_file = st.file_uploader("Transactions CSV", type=["csv"], key="finances_import_file")
+        if import_file is not None:
+            from services.import_service import import_transactions_csv, parse_transactions_csv
+
+            import_text = import_file.getvalue().decode("utf-8-sig", errors="replace")
+            preview = parse_transactions_csv(import_text)
+            st.caption(f"{len(preview['rows'])} transaction(s) ready to import.")
+            for error in preview["errors"][:5]:
+                st.warning(error)
+            if preview["rows"]:
+                st.dataframe(
+                    [
+                        {
+                            "Date": row["date"],
+                            "Type": row["type"],
+                            "Category": row["category"],
+                            "Amount": row["amount"],
+                            "Description": row["description"],
+                        }
+                        for row in preview["rows"][:8]
+                    ],
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                if st.button(
+                    "Import these transactions",
+                    type="primary",
+                    key="finances_import_apply",
+                    use_container_width=True,
+                ):
+                    imported = import_transactions_csv(import_text)
+                    st.success(f"Imported {imported['imported']} transaction(s).")
+                    if imported["failed"]:
+                        st.warning("Skipped: " + "; ".join(imported["failed"][:3]))
+                    st.rerun()
 
     # 6. Visual Analytics Section
     st.markdown("### 📈 Spending Analytics & Distribution")

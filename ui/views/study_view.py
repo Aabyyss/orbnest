@@ -686,7 +686,7 @@ def render_study_view() -> None:
                     <span class="badge" style="background: #f3eeff; color: #6d54a8; font-weight: 800; font-size: 0.74rem;">{mood_info['emoji']} {mood_info['mood']}</span>
                 </div>
                 <div style="font-size: 0.84rem; color: #43382f; font-style: italic; line-height: 1.45;">
-                    "{mood_info['dialogue']}"
+                    "{mood_info['quote']}"
                 </div>
             </div>
             """,
@@ -704,7 +704,10 @@ def render_study_view() -> None:
             """,
             unsafe_allow_html=True,
         )
-        outfit_labels = {o["id"]: f"{o['icon']} {o['name']} ({'✨ Unlocked' if o['unlocked'] else '🔒 ' + o['description']})" for o in outfits}
+        outfit_labels = {
+            o["id"]: f"{o['icon']} {o['name']} ({'✨ Unlocked' if o['unlocked'] else '🔒 ' + (o.get('desc') or 'locked')})"
+            for o in outfits
+        }
         cur_idx = next((i for i, o in enumerate(outfits) if o["id"] == active_outfit_key), 0)
         selected_outfit_id = st.selectbox(
             "Companion Outfit",
@@ -721,7 +724,7 @@ def render_study_view() -> None:
                 st.toast(f"Outfit changed to {match_o['name']}!", icon="✨")
                 st.rerun()
             else:
-                desc = match_o['description'] if match_o else ''
+                desc = (match_o.get('desc') or '') if match_o else ''
                 st.warning(f"Locked! Reach milestones ({desc}) to equip.")
 
     # 4. Quick session logger

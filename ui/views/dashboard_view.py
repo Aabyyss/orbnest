@@ -96,8 +96,10 @@ def render_dashboard_view() -> None:
             """,
             unsafe_allow_html=True,
         )
-    except Exception:
-        pass
+    except Exception as _briefing_exc:
+        from services.diagnostics import log_exception
+
+        log_exception("dashboard briefing", _briefing_exc)
 
     # 2. Proactive Smart Notifications
     try:
@@ -111,8 +113,10 @@ def render_dashboard_view() -> None:
                         title=notif["title"],
                         message=notif["message"],
                     )
-    except Exception:
-        pass  # Silently skip if notification service has issues
+    except Exception as _notify_exc:
+        from services.diagnostics import log_exception
+
+        log_exception("dashboard notifications", _notify_exc)
 
     st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
 

@@ -4,6 +4,7 @@ Main application entry point orchestrating sidebar navigation, custom styling,
 database lifecycle, and multi-view routing.
 """
 
+import html
 import os
 
 import streamlit as st
@@ -165,8 +166,10 @@ if not st.session_state.get("recurring_checked"):
         from services.recurring_service import materialise_due
 
         materialise_due()
-    except Exception:
-        pass
+    except Exception as _recurring_exc:
+        from services.diagnostics import log_exception
+
+        log_exception("recurring materialise", _recurring_exc)
     st.session_state["recurring_checked"] = True
 
 # 3. Navigation Configuration
@@ -248,6 +251,40 @@ with st.sidebar:
         f"<div class='account-chip' style='width: 100%; text-align: center; margin-bottom: 8px;'>👤 {st.session_state.get('auth_name', st.session_state['auth_user'])}</div>",
         unsafe_allow_html=True,
     )
+
+    # Global search across every module
+    _search_query = st.text_input(
+        "Search everything",
+        placeholder="🔍 Search everything",
+        label_visibility="collapsed",
+        key="global_search_input",
+    )
+    if _search_query and _search_query.strip():
+        from services.search_service import search_everything
+
+        _hits = search_everything(_search_query)
+        if not _hits:
+            st.caption("No matches in this account.")
+        for _index, _hit in enumerate(_hits[:6]):
+            st.markdown(
+                f"""
+                <div class="search-hit">
+                    <div class="search-module">{html.escape(_hit['module'])}</div>
+                    <div class="search-title">{html.escape(_hit['title'])}</div>
+                    <div class="search-snippet">{html.escape(_hit['snippet'][:90])}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                f"Open {_hit['module']}",
+                key=f"search_open_{_index}",
+                use_container_width=True,
+            ):
+                st.session_state["selected_view"] = _hit["view"]
+                st.rerun()
+        if len(_hits) > 6:
+            st.caption(f"+{len(_hits) - 6} more — refine the search to narrow it.")
 
     st.markdown("<div class='sidebar-section-title'>NAVIGATION WORKSPACES</div>", unsafe_allow_html=True)
 
@@ -550,6 +587,32 @@ with st.sidebar:
             help="Revokes every saved sign-in token for this account, including this one.",
         ):
             _sign_out(everywhere=True)
+
+    # Diagnostics: schema, database size, backups and the most recent errors
+    with st.expander("🩺 System health & logs", expanded=False):
+        from services.diagnostics import health_snapshot, recent_events
+
+        try:
+            _health = health_snapshot()
+        except Exception as _health_exc:
+            st.caption(f"Health check failed: {_health_exc}")
+        else:
+            st.caption(
+                f"Schema v{_health['schema_version']} (latest v{_health['schema_latest']}) · "
+                f"database {_health['db_size_kb']} KB"
+            )
+            if _health["counts"]:
+                st.caption(
+                    " · ".join(f"{name} {count}" for name, count in _health["counts"].items())
+                )
+            st.caption(f"Last backup: {_health['last_backup'] or 'never'}")
+            st.caption(f"AI engine: {_health['provider']}")
+            _errors = recent_events(8)
+            if _errors:
+                st.caption(f"Recent log lines ({_health['errors_today']} error(s) today)")
+                st.code("\n".join(_errors), language="text")
+            else:
+                st.caption("No errors logged — everything that ran has been clean.")
 
     st.markdown(
         """

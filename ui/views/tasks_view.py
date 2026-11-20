@@ -10,12 +10,15 @@ from pathlib import Path
 import streamlit as st
 from ui.components import render_header, render_metric_card, get_priority_badge_html, get_status_badge_html
 from services.task_service import (
+    archive_completed_tasks,
+    count_archived_tasks,
     create_task,
+    delete_task,
     get_all_tasks,
     get_task_focus_minutes,
-    mark_task_status,
-    delete_task,
     get_task_metrics,
+    mark_task_status,
+    restore_task,
 )
 from config.settings import TASK_PRIORITIES
 
@@ -114,6 +117,18 @@ def render_tasks_view() -> None:
     with t_c3:
         sort_by = st.selectbox("Sort By", ["due_date ASC", "priority DESC", "created_at DESC"], index=0)
 
+    # Archive controls: retire finished work without deleting it
+    a1, a2, a3 = st.columns([1, 1, 2])
+    with a1:
+        show_archived = st.toggle("Show archived", key="tasks_show_archived")
+    with a2:
+        if st.button("🗄️ Archive completed", key="tasks_archive_completed", use_container_width=True):
+            archived_count = archive_completed_tasks()
+            st.toast(f"Archived {archived_count} completed task(s).", icon="🗄️")
+            st.rerun()
+    with a3:
+        st.caption(f"{count_archived_tasks()} archived task(s) are kept but hidden from the board.")
+
     st.markdown(f"<div style='font-size: 0.85rem; color: #475569; margin: 4px 0 12px 0;'></div>", unsafe_allow_html=True)
 
     # Focus minutes logged against each task (from the study ledger)
@@ -129,6 +144,7 @@ def render_tasks_view() -> None:
                 status=status_filter_val,
                 search=search_query,
                 sort_by=sort_by,
+                include_archived=show_archived,
             )
         except Exception:
             tasks = []
@@ -215,7 +231,11 @@ def render_tasks_view() -> None:
                         st.caption(f"Done: {task['completed_at'][:10]}")
 
                 with col_action:
-                    if is_completed:
+                    if task.get("archived_at"):
+                        if st.button("↩️ Restore", key=f"restore_{task['id']}", use_container_width=True):
+                            restore_task(task["id"])
+                            st.rerun()
+                    elif is_completed:
                         if st.button("↻ Reopen", key=f"reopen_{task['id']}", use_container_width=True):
                             mark_task_status(task["id"], "Pending")
                             st.rerun()
@@ -232,3 +252,24 @@ def render_tasks_view() -> None:
                 st.markdown("</div>", unsafe_allow_html=True)
 
     render_task_list(status_filter)
+
+    # Import tasks from a spreadsheet export
+    with st.expander("📥 Import tasks from CSV", expanded=False):
+        st.caption("Expected headers: `title`, `priority`, `due_date`, `description`. Only the title is required.")
+        import_file = st.file_uploader("Tasks CSV", type=["csv"], key="tasks_import_file")
+        if import_file is not None:
+            from services.import_service import import_tasks_csv, parse_tasks_csv
+
+            import_text = import_file.getvalue().decode("utf-8-sig", errors="replace")
+            preview = parse_tasks_csv(import_text)
+            st.caption(f"{len(preview['rows'])} task(s) ready to import.")
+            for error in preview["errors"][:5]:
+                st.warning(error)
+            if preview["rows"]:
+                st.dataframe(preview["rows"][:8], use_container_width=True, hide_index=True)
+                if st.button("Import these tasks", type="primary", key="tasks_import_apply", use_container_width=True):
+                    imported = import_tasks_csv(import_text)
+                    st.success(f"Imported {imported['imported']} task(s).")
+                    if imported["failed"]:
+                        st.warning("Skipped: " + "; ".join(imported["failed"][:3]))
+                    st.rerun()

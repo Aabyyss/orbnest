@@ -49,6 +49,169 @@ def _render_task_rows(tasks: list[dict], empty_message: str, accent: str) -> Non
         )
 
 
+def _render_review_queue() -> None:
+    """Spaced-repetition review of the flashcards generated from documents."""
+    from services.review_service import GRADES, card_stats, due_cards, grade_card
+
+    st.markdown("#### 📚 Study review")
+    try:
+        stats = card_stats()
+    except Exception:
+        st.caption("Flashcard scheduling is unavailable for this account.")
+        return
+
+    if stats["total"] == 0:
+        st.caption("Generate flashcards from a document and they will queue up here for daily review.")
+        return
+
+    st.caption(
+        f"{stats['due']} due · {stats['learned']} learned · {stats['reviewed_today']} reviewed today"
+    )
+
+    cards = due_cards(limit=5)
+    if not cards:
+        st.success("Review queue clear — the next cards come back tomorrow.", icon="✅")
+        return
+
+    for card in cards:
+        st.markdown(
+            f"""
+            <div class="cmd-card" style="padding: 14px 18px; margin-bottom: 8px; border-left: 4px solid #a482ff !important;">
+                <div style="font-size: 0.74rem; color: #8063b5; font-weight: 750; text-transform: uppercase;">
+                    {card['filename'] or 'Flashcard'}
+                </div>
+                <div style="font-size: 1.02rem; font-weight: 800; color: #1c1712; margin-top: 2px;">
+                    {card['front']}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        with st.expander("Reveal answer", expanded=False):
+            st.write(card["back"])
+            grade_cols = st.columns(len(GRADES))
+            for column, (label, quality) in zip(grade_cols, GRADES):
+                with column:
+                    if st.button(
+                        label,
+                        key=f"grade_{card['id']}_{quality}",
+                        use_container_width=True,
+                    ):
+                        grade_card(card["id"], quality)
+                        st.rerun()
+
+
+def _render_forecast() -> None:
+    """Scheduled outflow from recurring commitments, plus the month outlook."""
+    from services.expense_service import format_currency
+    from services.forecast_service import build_forecast
+
+    st.markdown("#### 🔮 Cash-flow forecast")
+    try:
+        horizon = st.radio(
+            "Forecast horizon",
+            ["30 days", "60 days", "90 days"],
+            horizontal=True,
+            key="forecast_horizon",
+            label_visibility="collapsed",
+        )
+        forecast = build_forecast(int(horizon.split()[0]))
+    except Exception:
+        st.caption("Forecast unavailable for this account.")
+        return
+
+    f1, f2, f3 = st.columns(3)
+    with f1:
+        render_metric_card(
+            "Scheduled out",
+            format_currency(forecast["scheduled_expense"]),
+            subtext=f"Next {forecast['days']} days",
+            color="rose" if forecast["scheduled_expense"] else "emerald",
+        )
+    with f2:
+        projected = forecast["projected_month_net"]
+        render_metric_card(
+            "Projected month net",
+            format_currency(projected),
+            subtext="After scheduled bills",
+            color="emerald" if projected >= 0 else "rose",
+        )
+    with f3:
+        render_metric_card(
+            "Recurring tasks",
+            str(forecast["scheduled_tasks"]),
+            subtext="Already scheduled",
+            color="sky",
+        )
+
+    if forecast["events"]:
+        st.caption("Next scheduled items")
+        st.dataframe(
+            [
+                {
+                    "Date": event["date"],
+                    "Item": event["title"],
+                    "Kind": "Expense" if event["kind"] == "expense" else "Task",
+                    "Amount": format_currency(event["amount"]) if event["amount"] else "—",
+                }
+                for event in forecast["events"][:8]
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.caption("No recurring commitments fall in this window yet — add one below.")
+
+
+def _render_weekly_review() -> None:
+    """Seven-day summary with a portable Markdown export."""
+    from services.expense_service import format_currency, get_currency_preference
+    from services.review_service import build_weekly_review, weekly_review_markdown
+
+    with st.expander("📝 Weekly review · last 7 days", expanded=False):
+        try:
+            review = build_weekly_review()
+        except Exception:
+            st.caption("Weekly review is unavailable for this account.")
+            return
+
+        r1, r2, r3, r4 = st.columns(4)
+        with r1:
+            render_metric_card("Done", str(review["tasks_done"]), subtext="Tasks completed", color="emerald")
+        with r2:
+            render_metric_card("Focus", f"{review['focus_minutes']}m", subtext="Deep work logged", color="violet")
+        with r3:
+            render_metric_card("Routines", f"{int(review['habit_rate'])}%", subtext="Habit coverage", color="sky")
+        with r4:
+            render_metric_card(
+                "Net",
+                format_currency(review["net"]),
+                subtext="Income minus spending",
+                color="emerald" if review["net"] >= 0 else "rose",
+            )
+
+        st.caption(
+            f"{review['tasks_added']} task(s) added · {review['overdue_now']} still overdue · "
+            f"{review['cards_reviewed']} flashcard(s) reviewed"
+        )
+        if review["top_categories"]:
+            st.caption(
+                "Top spending: "
+                + ", ".join(
+                    f"{row['category']} ({format_currency(row['total'])})"
+                    for row in review["top_categories"]
+                )
+            )
+
+        st.download_button(
+            "⬇️ Download weekly review (.md)",
+            data=weekly_review_markdown(review, get_currency_preference()),
+            file_name=f"orbnest-weekly-{review['end']}.md",
+            mime="text/markdown",
+            use_container_width=True,
+        )
+
+
 def render_today_view() -> None:
     """Renders the Today agenda, recurring commitments and calendar export."""
     today = date.today()
@@ -166,6 +329,12 @@ def render_today_view() -> None:
             use_container_width=True,
             help="Tasks, study deadlines and recurring items — import into Google/Apple Calendar or Outlook.",
         )
+
+    st.markdown("<hr style='margin: 20px 0; border: none; border-top: 1px solid #e8e0d4;'>", unsafe_allow_html=True)
+
+    _render_review_queue()
+    _render_forecast()
+    _render_weekly_review()
 
     st.markdown("<hr style='margin: 20px 0; border: none; border-top: 1px solid #e8e0d4;'>", unsafe_allow_html=True)
 
