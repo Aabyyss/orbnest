@@ -69,6 +69,16 @@ def init_auth_db() -> None:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS login_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL COLLATE NOCASE,
+                attempted_at TEXT NOT NULL,
+                succeeded INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_login_attempts_user
+                ON login_attempts(username, attempted_at);
             """
         )
 
@@ -172,6 +182,109 @@ def change_password(username: str, old_password: str, new_password: str) -> None
         )
 
 
+def reset_password(username: str, new_password: str) -> None:
+    """
+    Sets a new password without the old one.
+
+    Only reachable from the local machine (``tools/reset_password.py``), which is
+    what makes filesystem access the proof of ownership. Every signed-in device
+    is signed out afterwards.
+    """
+    cleaned = (username or "").strip()
+    if get_user(cleaned) is None:
+        raise ValueError(f"No account named '{cleaned}' on this device.")
+    if len(new_password or "") < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+
+    salt = secrets.token_hex(16)
+    with _auth_session() as conn:
+        conn.execute(
+            "UPDATE users SET salt = ?, password_hash = ? WHERE username = ?",
+            (salt, _hash_password(new_password, salt), cleaned),
+        )
+    delete_all_sessions(cleaned)
+    clear_login_failures(cleaned)
+
+
+# --------------------------------------------------------------------------- #
+# Sign-in throttling
+# --------------------------------------------------------------------------- #
+
+# Deliberately forgiving: a person mistyping a few times is normal, and a local
+# app must never lock its owner out of their own data for long.
+MAX_LOGIN_FAILURES = 5
+LOGIN_LOCKOUT_MINUTES = 10
+
+
+def _recent_failure_times(username: str) -> list[str]:
+    window_start = (datetime.now() - timedelta(minutes=LOGIN_LOCKOUT_MINUTES)).isoformat()
+    with _auth_session() as conn:
+        rows = conn.execute(
+            "SELECT attempted_at FROM login_attempts "
+            "WHERE username = ? AND succeeded = 0 AND attempted_at >= ? "
+            "ORDER BY attempted_at DESC",
+            ((username or "").strip(), window_start),
+        ).fetchall()
+    return [row[0] for row in rows]
+
+
+def login_lockout_seconds(username: str) -> int:
+    """Seconds remaining before another attempt is allowed (0 when not locked)."""
+    try:
+        failures = _recent_failure_times(username)
+    except Exception:
+        return 0
+    if len(failures) < MAX_LOGIN_FAILURES:
+        return 0
+    newest = max(datetime.fromisoformat(value) for value in failures)
+    unlock_at = newest + timedelta(minutes=LOGIN_LOCKOUT_MINUTES)
+    return max(0, int((unlock_at - datetime.now()).total_seconds()))
+
+
+def _record_login_attempt(username: str, succeeded: bool) -> None:
+    with _auth_session() as conn:
+        conn.execute(
+            "INSERT INTO login_attempts (username, attempted_at, succeeded) VALUES (?, ?, ?)",
+            ((username or "").strip(), datetime.now().isoformat(), 1 if succeeded else 0),
+        )
+        # Housekeeping: only the current window matters.
+        conn.execute(
+            "DELETE FROM login_attempts WHERE attempted_at < ?",
+            ((datetime.now() - timedelta(days=2)).isoformat(),),
+        )
+
+
+def verify_user_throttled(username: str, password: str) -> dict[str, Any] | None:
+    """
+    ``verify_user`` with a short cool-down after repeated failures.
+
+    Raises ValueError (with a user-facing message) while locked out; returns the
+    account, or None, exactly like ``verify_user``.
+    """
+    remaining = login_lockout_seconds(username)
+    if remaining > 0:
+        minutes = max(1, round(remaining / 60))
+        raise ValueError(
+            f"Too many failed attempts. Try again in about {minutes} minute(s), "
+            "or reset the password from the project folder."
+        )
+
+    account = verify_user(username, password)
+    try:
+        _record_login_attempt(username, account is not None)
+    except Exception:
+        pass
+    return account
+
+
+def clear_login_failures(username: str) -> None:
+    with _auth_session() as conn:
+        conn.execute(
+            "DELETE FROM login_attempts WHERE username = ? AND succeeded = 0",
+            ((username or "").strip(),),
+        )
+
+
 # --------------------------------------------------------------------------- #
 # Persistent sign-in tokens (survive reloads and work on any device)
 # --------------------------------------------------------------------------- #
@@ -192,7 +305,7 @@ def create_session(username: str) -> str:
 
 def resolve_session(token: str | None) -> dict[str, Any] | None:
     """Returns the account for a valid, unexpired token."""
-    if not token:
+    if not isinstance(token, str) or not token:
         return None
     init_auth_db()
     with _auth_session() as conn:
@@ -211,11 +324,21 @@ def resolve_session(token: str | None) -> dict[str, Any] | None:
 
 def delete_session(token: str | None) -> None:
     """Signs a browser out."""
-    if not token:
+    if not isinstance(token, str) or not token:
         return
     init_auth_db()
     with _auth_session() as conn:
         conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+
+
+def delete_all_sessions(username: str) -> int:
+    """Signs every device out of one account; returns how many were revoked."""
+    init_auth_db()
+    with _auth_session() as conn:
+        cursor = conn.execute(
+            "DELETE FROM sessions WHERE username = ?", ((username or "").strip(),)
+        )
+        return int(cursor.rowcount or 0)
 
 
 # --------------------------------------------------------------------------- #

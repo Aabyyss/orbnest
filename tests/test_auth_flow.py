@@ -58,8 +58,8 @@ class TestAuthGateFlow(unittest.TestCase):
 
     def test_first_run_shows_the_create_account_form(self):
         labels = [b.label for b in self.app.button]
-        self.assertIn("Sign up", labels)      # mode switch
-        self.assertIn("Create account", labels)  # submit button
+        self.assertIn("Create account", labels)      # mode switch
+        self.assertIn("Create account →", labels)    # submit button
         self.assertIn("Choose a username", self._input_labels())
 
     def test_switching_modes_shows_the_matching_form(self):
@@ -97,7 +97,7 @@ class TestAuthGateFlow(unittest.TestCase):
         self._fill("signup_user", "newbie")
         self._fill("signup_pass", "newbie-pass-1")
         self._fill("signup_pass2", "newbie-pass-1")
-        self._submit("Create account")
+        self._submit("Create account →")
 
         self.assertEqual(self.app.session_state["auth_user"], "newbie")
         # And the workspace, not the gate, is what renders afterwards
