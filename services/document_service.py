@@ -154,15 +154,65 @@ def delete_document(doc_id: int) -> bool:
         return cursor.rowcount > 0
 
 
+def _fts_query(terms: set) -> str:
+    """Builds a quoted OR query so user punctuation can never break MATCH."""
+    quoted = [f'"{t}"' for t in sorted(terms) if t]
+    return " OR ".join(quoted)
+
+
+def _search_chunks_fts(terms: set, doc_id: Optional[int], top_k: int) -> List[Dict[str, Any]]:
+    """FTS5 lookup (fast on large documents). Empty list when FTS is absent."""
+    expression = _fts_query(terms)
+    if not expression:
+        return []
+    sql = """
+        SELECT c.id, c.document_id, c.chunk_index, c.chunk_text, d.filename,
+               bm25(document_chunks_fts) AS rank
+        FROM document_chunks_fts
+        JOIN document_chunks c ON c.id = document_chunks_fts.rowid
+        JOIN documents d ON d.id = c.document_id
+        WHERE document_chunks_fts MATCH ?
+    """
+    params: List[Any] = [expression]
+    if doc_id:
+        sql += " AND c.document_id = ?"
+        params.append(doc_id)
+    sql += " ORDER BY rank LIMIT ?"
+    params.append(max(1, int(top_k)))
+
+    with db_session() as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [
+        {
+            "chunk_id": r["id"],
+            "document_id": r["document_id"],
+            "filename": r["filename"],
+            "chunk_index": r["chunk_index"],
+            "chunk_text": r["chunk_text"],
+            "relevance_score": round(1.0 / (1.0 + abs(float(r["rank"] or 0))), 4),
+        }
+        for r in rows
+    ]
+
+
 def search_document_chunks(query: str, doc_id: Optional[int] = None, top_k: int = 3) -> List[Dict[str, Any]]:
     """
-    Scores and retrieves the top-k most relevant document chunks for a query
-    using keyword frequency and term overlap.
+    Retrieves the most relevant document chunks for a query.
+
+    Uses the FTS5 index when the database has one, and falls back to keyword
+    frequency scoring on builds without FTS5 or before the index is populated.
     """
     cleaned_query = query.strip().lower()
     terms = set(re.findall(r"\w+", cleaned_query))
     if not terms:
         return []
+
+    try:
+        hits = _search_chunks_fts(terms, doc_id, top_k)
+    except Exception:
+        hits = []
+    if hits:
+        return hits
 
     sql = """
         SELECT c.id, c.document_id, c.chunk_index, c.chunk_text, d.filename

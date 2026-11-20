@@ -76,6 +76,13 @@ def build_backup_bytes(username: str) -> bytes:
     finally:
         tmp_path.unlink(missing_ok=True)
 
+    try:
+        from services.preferences import set_setting
+
+        set_setting("last_backup_at", datetime.now().strftime("%Y-%m-%d %H:%M"))
+    except Exception:
+        pass  # The archive itself is what matters, not the timestamp.
+
     return buffer.getvalue()
 
 

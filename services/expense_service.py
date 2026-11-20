@@ -314,7 +314,7 @@ def get_budget_status(month: Optional[str] = None) -> List[Dict[str, Any]]:
     """
     target_month = month or date.today().strftime("%Y-%m")
     budgets = get_category_budgets()
-    spending = get_spending_by_category(month=target_month)
+    spending = get_spending_by_category(month_str=target_month)
     spending_map = {s["category"]: s["amount"] for s in spending}
 
     status_list = []

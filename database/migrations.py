@@ -20,7 +20,7 @@ from typing import Callable, Dict
 
 from datetime import datetime
 
-LATEST_VERSION = 2
+LATEST_VERSION = 3
 
 
 def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
@@ -85,9 +85,67 @@ def _migration_002_recurring_and_preferences(conn: sqlite3.Connection) -> None:
     _add_column(conn, "study_sessions", "task_id", "INTEGER")
 
 
+def _migration_003_review_archive_search(conn: sqlite3.Connection) -> None:
+    """Spaced-repetition columns, task archiving, and full-text chunk search."""
+    # SM-2 scheduling for the flashcards that documents already produce.
+    _add_column(conn, "document_flashcards", "ease", "REAL NOT NULL DEFAULT 2.5")
+    _add_column(conn, "document_flashcards", "interval_days", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(conn, "document_flashcards", "repetitions", "INTEGER NOT NULL DEFAULT 0")
+    # NULL due_date means "never reviewed, due now", which keeps older cards usable.
+    _add_column(conn, "document_flashcards", "due_date", "TEXT")
+    _add_column(conn, "document_flashcards", "last_reviewed", "TEXT")
+
+    # Completed tasks can be retired without losing them.
+    _add_column(conn, "tasks", "archived_at", "TEXT")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_tasks_archived ON tasks(archived_at)"
+    )
+
+    # Full-text search over document chunks. FTS5 ships with Python's sqlite3 on
+    # Windows/macOS/Linux, but an unusual build may lack it — then the keyword
+    # scorer in document_service keeps working unchanged.
+    try:
+        conn.execute(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks_fts USING fts5(
+                chunk_text,
+                content='document_chunks',
+                content_rowid='id'
+            )
+            """
+        )
+        conn.executescript(
+            """
+            CREATE TRIGGER IF NOT EXISTS document_chunks_ai AFTER INSERT ON document_chunks BEGIN
+                INSERT INTO document_chunks_fts(rowid, chunk_text) VALUES (new.id, new.chunk_text);
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS document_chunks_ad AFTER DELETE ON document_chunks BEGIN
+                INSERT INTO document_chunks_fts(document_chunks_fts, rowid, chunk_text)
+                VALUES ('delete', old.id, old.chunk_text);
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS document_chunks_au AFTER UPDATE ON document_chunks BEGIN
+                INSERT INTO document_chunks_fts(document_chunks_fts, rowid, chunk_text)
+                VALUES ('delete', old.id, old.chunk_text);
+                INSERT INTO document_chunks_fts(rowid, chunk_text) VALUES (new.id, new.chunk_text);
+            END;
+            """
+        )
+        existing_rows = conn.execute("SELECT COUNT(*) FROM document_chunks_fts").fetchone()[0]
+        if not existing_rows:
+            conn.execute(
+                "INSERT INTO document_chunks_fts(rowid, chunk_text) SELECT id, chunk_text FROM document_chunks"
+            )
+    except sqlite3.OperationalError:
+        # No FTS5 in this SQLite build: search falls back to the scorer.
+        pass
+
+
 MIGRATIONS: Dict[int, Callable[[sqlite3.Connection], None]] = {
     1: _migration_001_baseline,
     2: _migration_002_recurring_and_preferences,
+    3: _migration_003_review_archive_search,
 }
 
 

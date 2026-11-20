@@ -68,6 +68,7 @@ def get_all_tasks(
     priority: Optional[str] = None,
     search: Optional[str] = None,
     sort_by: str = "due_date ASC",
+    include_archived: bool = False,
 ) -> List[Dict[str, Any]]:
     """
     Retrieves tasks filtered by status, priority, and optional search query.
@@ -84,6 +85,11 @@ def get_all_tasks(
     today_str = date.today().isoformat()
     query = "SELECT * FROM tasks WHERE 1=1"
     params: List[Any] = []
+
+    if include_archived:
+        query += " AND archived_at IS NOT NULL"
+    else:
+        query += " AND archived_at IS NULL"
 
     if status and status != "All":
         query += " AND status = ?"
@@ -197,6 +203,49 @@ def delete_task(task_id: int) -> bool:
         return cursor.rowcount > 0
 
 
+def archive_task(task_id: int) -> bool:
+    """Retires a task without deleting it (hidden from boards and metrics)."""
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE tasks SET archived_at = ? WHERE id = ? AND archived_at IS NULL",
+            (datetime.now().isoformat(), task_id),
+        )
+        return cursor.rowcount > 0
+
+
+def restore_task(task_id: int) -> bool:
+    """Brings an archived task back onto the board."""
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE tasks SET archived_at = NULL WHERE id = ?", (task_id,))
+        return cursor.rowcount > 0
+
+
+def archive_completed_tasks(before: Optional[str] = None) -> int:
+    """
+    Archives completed tasks, optionally only those finished before an ISO date.
+    Returns how many tasks were retired.
+    """
+    sql = "UPDATE tasks SET archived_at = ? WHERE status = 'Completed' AND archived_at IS NULL"
+    params: List[Any] = [datetime.now().isoformat()]
+    if before:
+        sql += " AND COALESCE(completed_at, due_date) < ?"
+        params.append(before)
+    with db_session() as conn:
+        cursor = conn.cursor()
+        cursor.execute(sql, tuple(params))
+        return int(cursor.rowcount or 0)
+
+
+def count_archived_tasks() -> int:
+    with db_session() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM tasks WHERE archived_at IS NOT NULL"
+        ).fetchone()
+    return int(row["cnt"] or 0)
+
+
 def get_overdue_tasks() -> List[Dict[str, Any]]:
     """Returns all uncompleted tasks whose due_date is before today."""
     today_str = date.today().isoformat()
@@ -205,7 +254,7 @@ def get_overdue_tasks() -> List[Dict[str, Any]]:
         cursor.execute(
             """
             SELECT * FROM tasks
-            WHERE status != 'Completed' AND due_date < ?
+            WHERE status != 'Completed' AND due_date < ? AND archived_at IS NULL
             ORDER BY due_date ASC
             """,
             (today_str,),
@@ -227,7 +276,7 @@ def get_upcoming_tasks(days_ahead: int = 7) -> List[Dict[str, Any]]:
         cursor.execute(
             """
             SELECT * FROM tasks
-            WHERE status != 'Completed' AND due_date >= ? AND due_date <= ?
+            WHERE status != 'Completed' AND due_date >= ? AND due_date <= ? AND archived_at IS NULL
             ORDER BY due_date ASC
             """,
             (start_str, end_str),
@@ -273,7 +322,7 @@ def get_task_metrics() -> Dict[str, Any]:
         cursor = conn.cursor()
 
         # Total counts by status
-        cursor.execute("SELECT status, COUNT(*) as cnt FROM tasks GROUP BY status")
+        cursor.execute("SELECT status, COUNT(*) as cnt FROM tasks WHERE archived_at IS NULL GROUP BY status")
         status_counts = {r["status"]: r["cnt"] for r in cursor.fetchall()}
         
         total = sum(status_counts.values())
@@ -284,27 +333,27 @@ def get_task_metrics() -> Dict[str, Any]:
 
         # Overdue count
         cursor.execute(
-            "SELECT COUNT(*) as cnt FROM tasks WHERE status != 'Completed' AND due_date < ?",
+            "SELECT COUNT(*) as cnt FROM tasks WHERE archived_at IS NULL AND status != 'Completed' AND due_date < ?",
             (today_str,),
         )
         overdue_count = cursor.fetchone()["cnt"]
 
         # Due today
         cursor.execute(
-            "SELECT COUNT(*) as cnt FROM tasks WHERE status != 'Completed' AND due_date = ?",
+            "SELECT COUNT(*) as cnt FROM tasks WHERE archived_at IS NULL AND status != 'Completed' AND due_date = ?",
             (today_str,),
         )
         due_today_count = cursor.fetchone()["cnt"]
 
         # Completed this week
         cursor.execute(
-            "SELECT COUNT(*) as cnt FROM tasks WHERE status = 'Completed' AND completed_at >= ?",
+            "SELECT COUNT(*) as cnt FROM tasks WHERE archived_at IS NULL AND status = 'Completed' AND completed_at >= ?",
             (start_of_week,),
         )
         completed_this_week = cursor.fetchone()["cnt"]
 
         # Counts by priority
-        cursor.execute("SELECT priority, COUNT(*) as cnt FROM tasks GROUP BY priority")
+        cursor.execute("SELECT priority, COUNT(*) as cnt FROM tasks WHERE archived_at IS NULL GROUP BY priority")
         priority_counts = {r["priority"]: r["cnt"] for r in cursor.fetchall()}
 
     completion_rate = round((completed / total) * 100, 1) if total > 0 else 0.0

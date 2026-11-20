@@ -149,6 +149,31 @@ def _matches(rule: dict[str, Any], day: date) -> bool:
     return False
 
 
+def upcoming_occurrences(
+    start: date, end: date, rules: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """
+    Every occurrence of every active rule in ``start..end`` inclusive.
+
+    Used by forecasting; it only reads the rules, it never writes tasks.
+    """
+    if rules is None:
+        rules = [r for r in list_rules() if r.get("is_active")]
+    found: list[dict[str, Any]] = []
+    if end < start:
+        return found
+    day = start
+    while day <= end:
+        for rule in rules:
+            try:
+                if _matches(rule, day):
+                    found.append({"date": day, "rule": rule})
+            except Exception:
+                continue
+        day += timedelta(days=1)
+    return found
+
+
 def _next_occurrence(rule: dict[str, Any], today: date | None = None) -> date:
     today = today or date.today()
     start = _parse_iso(rule["start_date"])
