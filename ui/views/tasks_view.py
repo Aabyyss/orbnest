@@ -12,6 +12,7 @@ from ui.components import render_header, render_metric_card, get_priority_badge_
 from services.task_service import (
     create_task,
     get_all_tasks,
+    get_task_focus_minutes,
     mark_task_status,
     delete_task,
     get_task_metrics,
@@ -115,6 +116,12 @@ def render_tasks_view() -> None:
 
     st.markdown(f"<div style='font-size: 0.85rem; color: #475569; margin: 4px 0 12px 0;'></div>", unsafe_allow_html=True)
 
+    # Focus minutes logged against each task (from the study ledger)
+    try:
+        focus_by_task = get_task_focus_minutes()
+    except Exception:
+        focus_by_task = {}
+
     # 4. Task List
     def render_task_list(status_filter_val: str):
         try:
@@ -186,6 +193,13 @@ def render_tasks_view() -> None:
                     )
                     if task["description"]:
                         st.markdown(f"<div style='color: #4a3e33; font-size: 0.88rem; margin-top: 6px;'>{task['description']}</div>", unsafe_allow_html=True)
+                    focused = focus_by_task.get(task["id"], 0)
+                    if focused:
+                        st.markdown(
+                            f"<div style='color: #6d54a8; font-size: 0.82rem; font-weight: 750; margin-top: 4px;'>"
+                            f"⏱️ {focused} min focused</div>",
+                            unsafe_allow_html=True,
+                        )
 
                 with col_due:
                     due_color = "#c04848" if is_overdue else "#4a3e33"

@@ -50,6 +50,7 @@ from services.study_service import (
     AMBIENT_TRACKS,
 )
 from services.document_service import get_all_documents
+from services.task_service import get_open_tasks_for_focus
 from config.settings import STUDY_PARTNERS, STUDY_BREAK_SESSION_TYPES, DEFAULT_STUDY_SUBJECTS
 
 
@@ -767,6 +768,21 @@ def render_study_view() -> None:
             "Session Notes / Accomplishments (Optional)",
             placeholder="e.g. Read chapters 4-5, solved 3 LeetCode problems...",
         )
+        # Optional link to a task, so the task board can show real focus time.
+        focus_task_options: dict[str, int | None] = {"— No task —": None}
+        try:
+            for t in get_open_tasks_for_focus():
+                focus_task_options[f"📋 {t['title']}"] = t["id"]
+        except Exception:
+            pass
+        log_task_label = "— No task —"
+        if len(focus_task_options) > 1:
+            log_task_label = st.selectbox(
+                "Focused on a task? (optional)",
+                list(focus_task_options.keys()),
+                index=0,
+                key="log_task_select",
+            )
         btn_save_session = st.form_submit_button("💾 Save Session to Ledger", use_container_width=True)
 
         if btn_save_session:
@@ -778,6 +794,7 @@ def render_study_view() -> None:
                     session_type=log_type,
                     partner_type=partner_species,
                     notes=log_notes,
+                    task_id=focus_task_options.get(log_task_label),
                 )
                 attached_doc = doc_options.get(log_doc_label)
                 if attached_doc:

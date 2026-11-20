@@ -6,6 +6,10 @@ secondaryBackgroundColor = "#ffffff"
 textColor = "#0f172a"
 font = "sans serif"
 
+[client]
+# Hide Streamlit's developer toolbar (Deploy / rerun / record) in the workspace.
+toolbarMode = "minimal"
+
 [browser]
 gatherUsageStats = false
 serverAddress = "localhost"

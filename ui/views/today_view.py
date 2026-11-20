@@ -1,0 +1,266 @@
+"""
+Today View
+One page for the day itself: overdue and due-today tasks, habit check-ins,
+focus progress, budget warnings and recurring commitments — plus an .ics
+download so the same agenda can live in a phone or desktop calendar.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import streamlit as st
+
+from config.settings import EXPENSE_CATEGORIES
+from services.agenda_service import build_calendar_ics, build_today_agenda
+from services.recurring_service import (
+    FREQUENCIES,
+    create_rule,
+    delete_rule,
+    due_today,
+    list_rules,
+    materialise_due,
+    set_rule_active,
+)
+from ui.components import get_priority_badge_html, render_header, render_metric_card
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def _render_task_rows(tasks: list[dict], empty_message: str, accent: str) -> None:
+    if not tasks:
+        st.caption(empty_message)
+        return
+    for task in tasks[:8]:
+        badge = get_priority_badge_html(task["priority"])
+        st.markdown(
+            f"""
+            <div class="cmd-card" style="padding: 12px 16px; margin-bottom: 8px; border-left: 4px solid {accent} !important;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <div>
+                        <span style="font-weight: 800; color: #1c1712; font-size: 0.95rem;">{task['title']}</span>
+                        <span style="margin-left: 6px;">{badge}</span>
+                    </div>
+                    <div style="font-size: 0.80rem; font-weight: 700; color: #726556;">📅 {task['due_date']}</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+
+def render_today_view() -> None:
+    """Renders the Today agenda, recurring commitments and calendar export."""
+    today = date.today()
+
+    # Write any recurring occurrence that has come due since the last visit.
+    try:
+        created = materialise_due(today)
+    except Exception:
+        created = {}
+    if created and (created.get("tasks") or created.get("expenses")):
+        st.toast(
+            f"Added {created.get('tasks', 0)} recurring task(s) and "
+            f"{created.get('expenses', 0)} recurring expense(s).",
+            icon="🔁",
+        )
+
+    agenda = build_today_agenda(today)
+    counts = agenda["counts"]
+
+    render_header(
+        f"📅 Today · {today.strftime('%A, %d %B %Y')}",
+        "Everything that needs you today, in one place.",
+        badge="Agenda",
+    )
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        render_metric_card("Due Today", str(counts["due_today"]), subtext="Scheduled for today", color="sky")
+    with c2:
+        render_metric_card(
+            "Overdue",
+            str(counts["overdue"]),
+            subtext="Needs attention" if counts["overdue"] else "Nothing late",
+            color="rose" if counts["overdue"] else "emerald",
+        )
+    with c3:
+        habits = agenda["habits"]
+        render_metric_card(
+            "Habits",
+            f"{len([h for h in habits if h['done']])} / {len(habits)}",
+            subtext="Done today",
+            color="violet",
+        )
+    with c4:
+        study = agenda["study"]
+        if study.get("available"):
+            render_metric_card(
+                "Focus",
+                f"{study['today_minutes']} / {study['goal_minutes']}m",
+                subtext="Goal reached" if study["goal_met"] else f"Streak {study['streak']}d",
+                color="emerald" if study["goal_met"] else "sky",
+            )
+        else:
+            render_metric_card("Focus", "—", subtext="Tracker unavailable", color="sky")
+
+    if counts["budget_alerts"]:
+        st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+        for alert in agenda["budget_alerts"][:3]:
+            level = "danger" if alert["is_exceeded"] else "warning"
+            icon = "🚨" if alert["is_exceeded"] else "⚠️"
+            label = "over budget" if alert["is_exceeded"] else "near the limit"
+            st.markdown(
+                f"<div class='cmd-alert cmd-alert-{level}'><div style='font-size:1.3rem;'>{icon}</div>"
+                f"<div><strong>{alert['category']} {label}</strong> — "
+                f"{alert['percentage']}% used this month.</div></div>",
+                unsafe_allow_html=True,
+            )
+
+    st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
+
+    left, right = st.columns([1.15, 1.0])
+
+    with left:
+        st.markdown("#### ⚠️ Overdue")
+        _render_task_rows(agenda["overdue_tasks"], "Nothing overdue. Clean slate today.", "#c04848")
+
+        st.markdown("#### 📌 Due Today")
+        _render_task_rows(agenda["due_today_tasks"], "No tasks due today.", "#a482ff")
+
+        st.markdown("#### 🔜 Tomorrow")
+        _render_task_rows(agenda["due_tomorrow_tasks"], "Tomorrow is clear.", "#2b7da8")
+
+    with right:
+        st.markdown("#### 🎯 Habit check-in")
+        if not agenda["habits"]:
+            st.caption("No active habits yet.")
+        for habit in agenda["habits"][:6]:
+            label = ("✅ " if habit["done"] else "⬜ ") + habit["name"]
+            st.markdown(
+                f"<div class='cmd-card' style='padding: 10px 14px; margin-bottom: 6px;'>"
+                f"<span style='font-weight: 750; color: #1c1712;'>{label}</span>"
+                f"<span style='float: right; font-size: 0.78rem; color: #8063b5; font-weight: 700;'>🔥 {habit['streak']}d</span>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("#### 🔁 Recurring today")
+        try:
+            todays_rules = due_today(today)
+        except Exception:
+            todays_rules = []
+        if todays_rules:
+            for rule in todays_rules:
+                icon = "📋" if rule["kind"] == "task" else "💸"
+                st.caption(f"{icon} {rule['title']} · {rule['frequency']}")
+        else:
+            st.caption("No recurring commitments fall on today.")
+
+        st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+        st.download_button(
+            "📆 Export agenda to calendar (.ics)",
+            data=build_calendar_ics(today),
+            file_name=f"orbnest-agenda-{today.isoformat()}.ics",
+            mime="text/calendar",
+            use_container_width=True,
+            help="Tasks, study deadlines and recurring items — import into Google/Apple Calendar or Outlook.",
+        )
+
+    st.markdown("<hr style='margin: 20px 0; border: none; border-top: 1px solid #e8e0d4;'>", unsafe_allow_html=True)
+
+    # ------------------------------------------------------------------ #
+    # Recurring commitments manager
+    # ------------------------------------------------------------------ #
+    st.markdown("#### 🔁 Recurring Commitments")
+    st.caption(
+        "Rent, salary, weekly reviews: each rule writes a normal task or expense automatically "
+        "when it comes due, so budgets and notifications keep working."
+    )
+
+    with st.expander("➕ Add a recurring item", expanded=False):
+        kind_label = st.radio(
+            "What repeats?",
+            ["Task", "Expense"],
+            horizontal=True,
+            key="recurring_kind_choice",
+        )
+        with st.form("recurring_rule_form", clear_on_submit=True):
+            rule_title = st.text_input("Name", placeholder="e.g. Rent, Weekly review, Gym membership")
+            f1, f2 = st.columns(2)
+            with f1:
+                rule_freq = st.selectbox("Frequency", FREQUENCIES, index=2)
+                rule_start = st.date_input("Starting from", value=today)
+            with f2:
+                rule_weekday = st.selectbox("Weekday (weekly only)", WEEKDAYS, index=0)
+                rule_dom = st.number_input("Day of month (monthly only)", min_value=1, max_value=31, value=1)
+
+            if kind_label == "Task":
+                rule_priority = st.selectbox("Priority", ["Low", "Medium", "High", "Urgent"], index=1)
+                rule_category = ""
+                rule_amount = None
+            else:
+                rule_priority = "Medium"
+                rule_category = st.selectbox("Category", EXPENSE_CATEGORIES, index=0)
+                rule_amount = st.number_input("Amount", min_value=0.0, step=100.0, value=0.0)
+
+            submitted = st.form_submit_button("Save recurring item", type="primary", use_container_width=True)
+
+        if submitted:
+            try:
+                create_rule(
+                    kind=kind_label.lower(),
+                    title=rule_title,
+                    frequency=rule_freq,
+                    start_date=rule_start.isoformat(),
+                    category=rule_category,
+                    amount=rule_amount if kind_label == "Expense" else None,
+                    priority=rule_priority,
+                    weekday=WEEKDAYS.index(rule_weekday) if rule_freq == "Weekly" else None,
+                    day_of_month=int(rule_dom) if rule_freq == "Monthly" else None,
+                )
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.success("Recurring item saved.")
+                st.rerun()
+
+    try:
+        rules = list_rules()
+    except Exception:
+        rules = []
+
+    if not rules:
+        st.caption("Nothing repeats yet.")
+    else:
+        for rule in rules:
+            icon = "📋" if rule["kind"] == "task" else "💸"
+            state = "Active" if rule["is_active"] else "Paused"
+            detail = f"{rule['frequency']}"
+            if rule["kind"] == "expense" and rule.get("amount"):
+                detail += f" · {rule['amount']:,.0f}"
+            st.markdown(
+                f"""
+                <div class="cmd-card" style="padding: 12px 16px; margin-bottom: 8px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <span style="font-weight: 800; color: #1c1712;">{icon} {rule['title']}</span>
+                            <div style="font-size: 0.78rem; color: #726556; margin-top: 2px;">
+                                {detail} · next {rule['next_occurrence']} · {state}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            b1, b2 = st.columns(2)
+            with b1:
+                toggle_label = "⏸️ Pause" if rule["is_active"] else "▶️ Resume"
+                if st.button(toggle_label, key=f"rule_toggle_{rule['id']}", use_container_width=True):
+                    set_rule_active(rule["id"], not rule["is_active"])
+                    st.rerun()
+            with b2:
+                if st.button("🗑️ Delete", key=f"rule_delete_{rule['id']}", use_container_width=True):
+                    delete_rule(rule["id"])
+                    st.rerun()

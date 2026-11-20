@@ -28,6 +28,7 @@ st.set_page_config(
 from database.schema import init_db
 from database.auth import (
     change_password,
+    delete_all_sessions,
     delete_session,
     init_auth_db,
     resolve_session,
@@ -48,24 +49,14 @@ from ui.views import (
     render_assistant_view,
     render_study_view,
     render_notes_view,
+    render_today_view,
 )
 
-# Initialize App Theme & PWA Head Tags
+# Initialize App Theme
+# (The old <head> block was removed: Streamlit renders markdown inside <body>,
+# so those meta/manifest tags never reached the document head.)
 if "app_theme" not in st.session_state:
     st.session_state["app_theme"] = "☀️ Cozy Cream"
-
-st.markdown(
-    """
-    <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-        <meta name="theme-color" content="#231a38">
-        <meta name="apple-mobile-web-app-capable" content="yes">
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-        <link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22Orbnest%22%2C%22short_name%22%3A%22Orbnest%22%2C%22start_url%22%3A%22%2F%22%2C%22display%22%3A%22standalone%22%2C%22theme_color%22%3A%22%23231a38%22%7D">
-    </head>
-    """,
-    unsafe_allow_html=True,
-)
 
 # 1. Inject Theme Stylesheets
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
@@ -74,11 +65,77 @@ if st.session_state["app_theme"] == "🌙 Midnight Velvet":
 else:
     st.markdown(GLASS_CSS, unsafe_allow_html=True)
 
-# 2. Accounts: a persistent token keeps each device signed in across reloads
+# 2. Accounts: a persistent token keeps each device signed in across reloads.
+# The token is stored in a cookie as well as the ?s= parameter, so opening the
+# bare address (a bookmark, a phone home-screen icon) no longer signs you out.
+SESSION_COOKIE = "orbnest_session"
+SESSION_COOKIE_AGE = 7 * 24 * 60 * 60  # matches database.auth.SESSION_DAYS
+
+
+def _read_session_cookie() -> str | None:
+    try:
+        token = st.context.cookies.get(SESSION_COOKIE)
+    except Exception:
+        return None
+    # Some environments (tests, old Streamlit versions) expose a placeholder
+    # instead of a real mapping; only a plain string is a usable token.
+    return token if isinstance(token, str) and token else None
+
+
+def _write_session_cookie(token: str) -> None:
+    """Sets the session cookie from same-origin JavaScript (once per session)."""
+    if not token or not token.replace("-", "").replace("_", "").isalnum():
+        return
+    if st.session_state.get("session_cookie_written"):
+        return
+    import streamlit.components.v1 as components
+
+    components.html(
+        f"<script>document.cookie='{SESSION_COOKIE}={token}; path=/; "
+        f"max-age={SESSION_COOKIE_AGE}; SameSite=Lax';</script>",
+        height=0,
+    )
+    st.session_state["session_cookie_written"] = True
+
+
+def _clear_session_cookie() -> None:
+    """Expires the cookie so a reload cannot silently sign the account back in."""
+    import streamlit.components.v1 as components
+
+    components.html(
+        f"<script>document.cookie='{SESSION_COOKIE}=; path=/; max-age=0; SameSite=Lax';</script>",
+        height=0,
+    )
+
+
+def _sign_out(everywhere: bool = False) -> None:
+    """
+    Revokes this device's session (or all of them) before showing the gate.
+
+    The URL token is usually already cleared in favour of the cookie, so both
+    are revoked — otherwise the saved cookie would sign the user straight back
+    in on the next reload.
+    """
+    username = st.session_state.get("auth_user")
+    if everywhere and username:
+        delete_all_sessions(username)
+    else:
+        for candidate in (st.query_params.get("s"), _read_session_cookie()):
+            if isinstance(candidate, str) and candidate:
+                delete_session(candidate)
+    _clear_session_cookie()
+    st.session_state.pop("session_cookie_written", None)
+    st.query_params.clear()
+    for _key in ("auth_user", "auth_name", "selected_view", "nav_override"):
+        st.session_state.pop(_key, None)
+    st.rerun()
+
+
 init_auth_db()
 if not st.session_state.get("auth_user"):
-    _token = st.query_params.get("s")
-    _account = resolve_session(_token)
+    _query_token = st.query_params.get("s")
+    _cookie_token = _read_session_cookie()
+    _account = resolve_session(_query_token) or resolve_session(_cookie_token)
     if _account:
         st.session_state["auth_user"] = _account["username"]
         st.session_state["auth_name"] = _account["display_name"] or _account["username"]
@@ -86,13 +143,36 @@ if not st.session_state.get("auth_user"):
         render_auth_gate()
         st.stop()
 
+# Keep the cookie in step with the URL token. The URL token is only dropped once
+# the cookie has been read back successfully, so a blocked-cookie browser keeps
+# working exactly as before.
+if st.session_state.get("auth_user"):
+    _current_token = st.query_params.get("s")
+    if _current_token:
+        if _read_session_cookie() == _current_token:
+            st.query_params.clear()
+        else:
+            _write_session_cookie(_current_token)
+
 # 3. Point every service at this account's private database, then migrate it
 set_active_db(user_db_path(st.session_state["auth_user"]))
 init_db()
 
+# Write any recurring commitment that came due since the last visit (once per
+# session, and idempotent, so notifications and budgets see ordinary rows).
+if not st.session_state.get("recurring_checked"):
+    try:
+        from services.recurring_service import materialise_due
+
+        materialise_due()
+    except Exception:
+        pass
+    st.session_state["recurring_checked"] = True
+
 # 3. Navigation Configuration
 NAV_OPTIONS = [
     "⚡ Executive Dashboard",
+    "📅 Today",
     "🤖 AI Nova",
     "📝 iPad Notes",
     "⏱️ Study & Focus Partner",
@@ -105,7 +185,9 @@ NAV_OPTIONS = [
 # Ensure active navigation state exists and is valid
 if "selected_view" not in st.session_state or st.session_state["selected_view"] not in NAV_OPTIONS:
     old_val = st.session_state.get("selected_view", "")
-    if "Nova" in old_val or "Assistant" in old_val:
+    if "Today" in old_val or "Agenda" in old_val:
+        st.session_state["selected_view"] = "📅 Today"
+    elif "Nova" in old_val or "Assistant" in old_val:
         st.session_state["selected_view"] = "🤖 AI Nova"
     elif "Notes" in old_val:
         st.session_state["selected_view"] = "📝 iPad Notes"
@@ -125,7 +207,9 @@ if "selected_view" not in st.session_state or st.session_state["selected_view"] 
 # Check if a card or button requested a view jump
 if "nav_override" in st.session_state and st.session_state["nav_override"]:
     target = st.session_state.pop("nav_override")
-    if target in ["🤖 AI Assistant", "🤖 AI Assistant & Voice", "🎙️ Voice Agent", "🎙️ Voice & Action Console", "🤖 AI Nova"]:
+    if target in ["Today", "📅 Today", "Today's Agenda"]:
+        target = "📅 Today"
+    elif target in ["🤖 AI Assistant", "🤖 AI Assistant & Voice", "🎙️ Voice Agent", "🎙️ Voice & Action Console", "🤖 AI Nova"]:
         target = "🤖 AI Nova"
     elif target in ["📝 iPad Notes", "📝 Notes"]:
         target = "📝 iPad Notes"
@@ -382,17 +466,95 @@ with st.sidebar:
                 st.success("Password updated — other signed-in devices stay signed in.")
 
         st.markdown("<hr style='margin: 12px 0; border: none; border-top: 1px dashed rgba(160, 130, 220, 0.3);'>", unsafe_allow_html=True)
-        if st.button("🚪 Sign out of Orbnest", key="auth_logout", use_container_width=True):
-            delete_session(st.query_params.get("s"))
-            st.query_params.clear()
-            for _key in ("auth_user", "auth_name", "selected_view", "nav_override"):
-                st.session_state.pop(_key, None)
+
+        # Display currency — one setting used by the dashboard, briefing and finance page
+        from services.expense_service import (
+            get_currency_preference,
+            set_currency_preference,
+        )
+
+        _current_currency = get_currency_preference()
+        _currency_choice = st.radio(
+            "Display currency",
+            options=["PKR (Rs.)", "USD ($)"],
+            index=0 if _current_currency == "PKR" else 1,
+            horizontal=True,
+            key="sidebar_currency_choice",
+        )
+        _new_currency = "PKR" if "PKR" in _currency_choice else "USD"
+        if _new_currency != _current_currency:
+            set_currency_preference(_new_currency)
             st.rerun()
+
+        st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
+
+        # Backups: download the whole account, or restore an earlier archive
+        from services.backup_service import (
+            backup_filename,
+            build_backup_bytes,
+            restore_backup_bytes,
+        )
+
+        st.caption("💾 Backup & restore — your account lives in a single SQLite file.")
+        # The archive is only built on request: copying the database on every
+        # rerun would make the sidebar sluggish as the data grows.
+        if st.button("📦 Prepare backup", key="account_backup_prepare", use_container_width=True):
+            try:
+                st.session_state["backup_bytes"] = build_backup_bytes(st.session_state["auth_user"])
+                st.session_state["backup_name"] = backup_filename(st.session_state["auth_user"])
+            except Exception as _backup_exc:
+                st.warning(f"Backup unavailable: {_backup_exc}")
+        if st.session_state.get("backup_bytes"):
+            st.download_button(
+                "⬇️ Download account backup (.zip)",
+                data=st.session_state["backup_bytes"],
+                file_name=st.session_state.get("backup_name", "orbnest-backup.zip"),
+                mime="application/zip",
+                use_container_width=True,
+                key="account_backup_download",
+            )
+            st.caption("Archive ready — click to save it somewhere safe.")
+
+        with st.expander("♻️ Restore from a backup", expanded=False):
+            _restore_file = st.file_uploader(
+                "Backup archive (.zip)", type=["zip"], key="account_restore_upload"
+            )
+            _confirm_restore = st.checkbox(
+                "I understand this replaces my current data",
+                key="account_restore_confirm",
+            )
+            if _restore_file is not None and _confirm_restore:
+                if st.button("Restore this backup", key="account_restore_apply", use_container_width=True):
+                    try:
+                        _info = restore_backup_bytes(
+                            st.session_state["auth_user"], _restore_file.getvalue()
+                        )
+                    except Exception as _restore_exc:
+                        st.error(f"Restore failed: {_restore_exc}")
+                    else:
+                        st.success(
+                            "Restored. A safety copy of your previous data was kept as "
+                            f"{_info.get('safety_copy') or 'a .pre-restore file'}."
+                        )
+                        st.session_state.pop("recurring_checked", None)
+                        st.rerun()
+
+        st.markdown("<hr style='margin: 12px 0; border: none; border-top: 1px dashed rgba(160, 130, 220, 0.3);'>", unsafe_allow_html=True)
+        if st.button("🚪 Sign out of Orbnest", key="auth_logout", use_container_width=True):
+            _sign_out()
+
+        if st.button(
+            "🔒 Sign out of every device",
+            key="auth_logout_all",
+            use_container_width=True,
+            help="Revokes every saved sign-in token for this account, including this one.",
+        ):
+            _sign_out(everywhere=True)
 
     st.markdown(
         """
         <div style='margin-top: 24px; padding: 14px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); border-radius: 18px; font-size: 0.78rem; color: #7a6f63; text-align: center; box-shadow: 0 12px 26px -20px rgba(70,45,90,0.5);'>
-            <div style="font-weight: 850; color: #2d2418; font-size: 0.88rem;">Orbnest v1.1.0</div>
+            <div style="font-weight: 850; color: #2d2418; font-size: 0.88rem;">Orbnest v1.2.0</div>
             <div style="margin-top: 2px; color: #8063b5; font-weight: 650;">your cozy space to stay on track</div>
         </div>
         """,
@@ -402,7 +564,9 @@ with st.sidebar:
 # 6. View Routing
 active_view = st.session_state.get("selected_view", NAV_OPTIONS[0])
 
-if active_view == "🤖 AI Nova":
+if active_view == "📅 Today":
+    render_today_view()
+elif active_view == "🤖 AI Nova":
     render_assistant_view()
 elif active_view == "📝 iPad Notes":
     render_notes_view()

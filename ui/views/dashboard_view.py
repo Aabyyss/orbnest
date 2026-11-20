@@ -5,17 +5,28 @@ habit progress, interactive module showcases, and proactive smart notifications.
 Optimized for the aesthetic SaaS Light Theme.
 """
 
+import html
 from datetime import date, datetime
 from pathlib import Path
+import re
+
 import streamlit as st
 from ui.components import render_hero_banner, render_metric_card, render_alert_banner, get_priority_badge_html
 from services.task_service import get_task_metrics, get_all_tasks, mark_task_status
-from services.expense_service import get_financial_summary
+from services.expense_service import format_currency, get_financial_summary
 from services.habit_service import get_habit_metrics, get_habits, toggle_habit_log, get_weekly_matrix
+from ui.cache import cached_financial_summary, cached_habit_metrics, cached_task_metrics
 from services.notification_service import get_active_notifications, generate_daily_briefing
 from services.analytics_service import build_productivity_gauge
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+
+def _briefing_line(text: str) -> str:
+    """Turns briefing markdown into the HTML the card renders (it is not markdown-aware)."""
+    escaped = html.escape(text)
+    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
+    return re.sub(r"`(.+?)`", r"<code>\1</code>", escaped)
 
 
 def render_dashboard_view() -> None:
@@ -61,7 +72,10 @@ def render_dashboard_view() -> None:
     try:
         from services.ai_service import generate_ai_daily_briefing
         briefing = generate_ai_daily_briefing(user_name=username)
-        bullet_items = "".join(f"<div style='margin-bottom: 6px;'>• {b}</div>" for b in briefing["bullets"])
+        bullet_items = "".join(
+            f"<div style='margin-bottom: 6px;'>• {_briefing_line(b)}</div>"
+            for b in briefing["bullets"]
+        )
         st.markdown(
             f"""
             <div class="cmd-card" style="padding: 16px 22px; margin-bottom: 16px; border-left: 5px solid #a482ff;">
@@ -102,10 +116,10 @@ def render_dashboard_view() -> None:
 
     st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
 
-    # 3. Top Executive KPI Metric Cards
-    task_metrics = get_task_metrics()
-    fin_summary = get_financial_summary()
-    habit_metrics = get_habit_metrics()
+    # 3. Top Executive KPI Metric Cards (cached until the database changes)
+    task_metrics = cached_task_metrics()
+    fin_summary = cached_financial_summary()
+    habit_metrics = cached_habit_metrics()
 
     # Friendly Empty State & Onboarding Helper (If brand new database with 0 items)
     is_empty_state = (task_metrics["total"] == 0 and fin_summary["all_time_expense"] == 0 and habit_metrics["total_active"] == 0)
@@ -224,7 +238,7 @@ def render_dashboard_view() -> None:
         net_val = fin_summary["monthly_net"]
         render_metric_card(
             label="Monthly Net Cash Flow",
-            value=f"${net_val:,.2f}",
+            value=format_currency(net_val),
             subtext=f"Savings Rate: {fin_summary['savings_rate']}%",
             color="emerald" if net_val >= 0 else "rose",
         )

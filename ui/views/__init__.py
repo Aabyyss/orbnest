@@ -8,6 +8,7 @@ from .assistant_view import render_assistant_view
 from .voice_view import render_voice_view
 from .study_view import render_study_view
 from .notes_view import render_notes_view
+from .today_view import render_today_view
 
 __all__ = [
     "render_dashboard_view",
@@ -19,4 +20,5 @@ __all__ = [
     "render_voice_view",
     "render_study_view",
     "render_notes_view",
+    "render_today_view",
 ]

@@ -20,13 +20,13 @@ from database.auth import (
     create_user,
     list_users,
     user_db_path,
-    verify_user,
+    verify_user_throttled,
 )
 from database.connection import set_active_db
 from ui.branding import logo_img_tag
 
 SIGN_IN = "Sign in"
-SIGN_UP = "Sign up"
+SIGN_UP = "Create account"
 
 
 def _enter(username: str, display_name: str) -> None:
@@ -94,18 +94,22 @@ def render_auth_gate() -> None:
                     password = st.text_input("Password", type="password", key="signin_pass")
                     submitted = st.form_submit_button("Sign in →", type="primary", use_container_width=True)
                 if submitted:
-                    account = verify_user(username, password)
-                    if account is None:
-                        st.error("Username or password is incorrect.")
+                    try:
+                        account = verify_user_throttled(username, password)
+                    except ValueError as exc:
+                        st.error(str(exc))
                     else:
-                        _enter(account["username"], account["display_name"])
+                        if account is None:
+                            st.error("Username or password is incorrect.")
+                        else:
+                            _enter(account["username"], account["display_name"])
             else:
                 with st.form("signup_form"):
                     new_user = st.text_input("Choose a username", key="signup_user")
                     new_name = st.text_input("Display name (optional)", key="signup_name")
                     new_pass = st.text_input("Password", type="password", key="signup_pass")
                     confirm = st.text_input("Confirm password", type="password", key="signup_pass2")
-                    created = st.form_submit_button("Create account", type="primary", use_container_width=True)
+                    created = st.form_submit_button("Create account →", type="primary", use_container_width=True)
                 if created:
                     try:
                         if new_pass != confirm:
