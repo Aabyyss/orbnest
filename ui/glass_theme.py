@@ -542,7 +542,61 @@ div[data-testid="stExpander"] {
     }
     /* Phones: the sidebar is the navigation, so skip the chip row */
     .st-key-top_nav_row { display: none !important; }
-    section[data-testid="stSidebar"] { min-width: 88vw !important; max-width: 92vw !important; }
+    /* Only the OPEN drawer gets the wide overlay width. Forcing a min-width on
+       the collapsed sidebar left a sliver of it sitting over the page. */
+    section[data-testid="stSidebar"] { min-width: 0 !important; max-width: 92vw !important; }
+    /* Streamlit marks the open drawer with data-collapsed="false" (it does not
+       set aria-expanded), so this is the only selector that can widen it. */
+    section[data-testid="stSidebar"][data-collapsed="false"] {
+        min-width: min(88vw, 420px) !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+        padding-left: 0.7rem !important;
+        padding-right: 0.7rem !important;
+    }
+    /* The drawer is the narrowest surface in the app: trim the padding that
+       otherwise leaves password fields ~130px wide on a phone. */
+    section[data-testid="stSidebar"] [data-testid="stExpanderDetails"] {
+        padding: 10px !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stFormSubmitButton"],
+    section[data-testid="stSidebar"] [data-testid="stFormSubmitButton"] > button {
+        width: 100% !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button {
+        font-size: 0.84rem !important;
+        padding: 10px 12px !important;
+        white-space: nowrap !important;
+    }
+    section[data-testid="stSidebar"] .stTextInput input,
+    section[data-testid="stSidebar"] .stNumberInput input {
+        font-size: 1rem !important;
+        padding: 10px 14px !important;
+        min-height: 44px !important;
+    }
+    section[data-testid="stSidebar"] .stButton > button {
+        font-size: 0.86rem !important;
+        padding: 10px 12px !important;
+    }
+    .stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
+        min-height: 44px !important;
+    }
+    .metric-tile, .cmd-card, .module-card { min-width: 0 !important; }
+    /* One metric per row on a phone: a fixed 172px tile wastes half the screen. */
+    .metric-tile {
+        min-height: 0 !important;
+        padding: 14px 18px !important;
+    }
+    .metric-label { margin-bottom: 2px !important; }
+    .metric-value,
+    .metric-value.tight {
+        font-size: 1.7rem !important;
+        line-height: 1.15 !important;
+        margin: 2px 0 !important;
+        overflow-wrap: anywhere;
+    }
+    .metric-sub { margin-top: 0 !important; }
+    .plotly-graph-div, .js-plotly-plot { max-width: 100% !important; }
     .auth-title { font-size: 1.4rem; }
     .auth-orb { width: 62px; height: 62px; border-radius: 22px; font-size: 1.7rem; }
 }
@@ -774,6 +828,89 @@ div[data-testid="stExpander"] {
 @keyframes waveCartoon {
     0%, 100% { transform: rotate(-2deg); }
     50% { transform: rotate(2deg); }
+}
+
+/* ---------------------------------------------------------------- */
+/* 9. Global search results (sidebar)                                */
+/* ---------------------------------------------------------------- */
+.search-hit {
+    background: rgba(255, 255, 255, 0.88) !important;
+    border: 1px solid rgba(164, 135, 234, 0.24) !important;
+    border-radius: 14px !important;
+    padding: 8px 12px !important;
+    margin: 6px 0 2px 0 !important;
+}
+
+.search-module {
+    font-size: 0.64rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #8063b5;
+    font-weight: 800;
+}
+
+.search-title {
+    font-size: 0.86rem;
+    font-weight: 780;
+    color: #1c1712;
+    line-height: 1.3;
+    margin-top: 1px;
+}
+
+.search-snippet {
+    font-size: 0.74rem;
+    color: #5f5347;
+    line-height: 1.35;
+    margin-top: 2px;
+}
+
+/* ---------------------------------------------------------------- */
+/* 10. Accessibility & motion preferences                            */
+/* ---------------------------------------------------------------- */
+/* Muted text was too light against the cream cards for comfortable
+   reading; this keeps the cozy look while meeting contrast guidance. */
+.metric-sub,
+.metric-label,
+.cmd-caption,
+[data-testid="stCaptionContainer"] {
+    color: #5f5347 !important;
+}
+
+/* Keyboard focus must be obvious: Streamlit's default ring disappears on
+   the custom gradient buttons. */
+:where(button, a, summary, input, textarea, select, [role="radio"], [tabindex]):focus-visible {
+    outline: 3px solid rgba(109, 84, 168, 0.85) !important;
+    outline-offset: 3px !important;
+    border-radius: 10px !important;
+}
+
+.stButton > button:focus-visible,
+.stDownloadButton > button:focus-visible,
+.stFormSubmitButton > button:focus-visible,
+summary:focus-visible {
+    outline: 3px solid #6d54a8 !important;
+    outline-offset: 3px !important;
+    box-shadow: 0 0 0 5px rgba(164, 130, 255, 0.28) !important;
+}
+
+/* Respect reduced-motion: the floating orbs and card lifts are decorative. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .cmd-card:hover,
+    .metric-tile:hover,
+    .module-card:hover,
+    .hero-glass-card:hover,
+    .ai-cartoon-banner {
+        transform: none !important;
+    }
 }
 </style>
 """
