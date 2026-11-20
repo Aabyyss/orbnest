@@ -158,3 +158,50 @@ python -m unittest discover -s tests -p "test_*.py"
 - **SQL Injection Prevention**: All SQL queries use strict parameter substitution (`?`).
 - **Data Integrity**: Foreign keys (`PRAGMA foreign_keys = ON;`) and cascading deletes prevent orphaned records.
 - **High Concurrency**: SQLite WAL mode (`PRAGMA journal_mode = WAL;`) supports simultaneous reads and writes.
+
+---
+
+## 🆕 What's new in v1.2.0
+
+### 📅 Today — one page for the day
+New sidebar workspace that collects **overdue tasks, what is due today and tomorrow, habit check-ins, focus progress, budget warnings and recurring commitments** in one place, with a one-click **`.ics` calendar export** (Google Calendar, Apple Calendar, Outlook).
+
+### 🔁 Recurring commitments
+Rent, salary, a weekly review or a daily standup can now repeat **Daily / Weekly / Monthly**. Occurrences are written lazily as normal tasks and expenses the next time the app opens, so budgets, dashboards and notifications keep working unchanged — no background process required.
+
+### 💾 Backup & restore
+Download the whole account as a single `.zip` (database + manifest) from **Account & Security**, and restore it later. A restore validates the archive, refuses backups belonging to another account, and keeps a `*.pre-restore-*.db` safety copy of your current data.
+
+### ⏱️ Tasks and focus sessions are linked
+A logged session can name the task it belonged to; the task board then shows **how much real focus time** each commitment received, and that task is completed with the session.
+
+### 🔔 Budget alerts
+Category budgets now feed the notification engine, so **"Groceries 92% used"** or **"Housing budget exceeded"** appears on the dashboard instead of only inside the Finance page.
+
+### 💱 One currency everywhere
+A single display-currency setting (PKR or USD) is used by the dashboard, the daily briefing, notifications, budgets and the finance page — no more `$` next to `Rs.`.
+
+### 🔐 Account hardening
+- **Sign out of every device** revokes all saved tokens at once.
+- **Login throttling**: five failed attempts pause sign-in for ten minutes.
+- **Password recovery** for a lost password, run locally:
+  ```bash
+  python tools/reset_password.py           # list accounts
+  python tools/reset_password.py <username>
+  ```
+- Session tokens are also stored in a cookie, so opening the bare address no longer signs you out. The `?s=` parameter is only removed once the cookie has been read back successfully.
+- The dead `<head>`/PWA block was removed: Streamlit renders markdown inside `<body>`, so those tags never took effect.
+
+### 🧱 Schema migrations
+`init_db()` now tracks a `PRAGMA user_version` and applies numbered steps from `database/migrations.py`, so future columns and tables reach existing databases safely. Every step is idempotent.
+
+### 🧰 Developer tooling
+```bash
+pip install ruff
+ruff check .                                  # syntax + undefined names
+python -m unittest discover -s tests -p "test_*.py"
+```
+A GitHub Actions workflow (`.github/workflows/tests.yml`) runs the linter and the full suite on every push, and `pyproject.toml` pins the ruff configuration.
+
+### ⚡ Dashboard caching
+The dashboard's aggregate reads are cached with `st.cache_data`, keyed on the account's database path plus its WAL signature, so numbers refresh the moment anything is written and two signed-in accounts never share cache entries.
