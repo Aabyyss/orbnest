@@ -1,207 +1,413 @@
-# ⚡ AI-Powered Personal Command Center
+# Orbnest — AI-Powered Personal Command Center
 
-An enterprise-grade, intelligent desktop and web command center that serves as your personal assistant, productivity tracker, expense analyzer, document intelligence hub, and habit-monitoring platform.
+**A local-first command center for tasks, money, habits, focus and study — nine workspaces, one private SQLite database, no cloud account required.**
 
-Built with **Python**, **Streamlit**, **SQLite**, **Pandas**, **Plotly**, **PyMuPDF**, and **OpenAI**.
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Streamlit](https://img.shields.io/badge/streamlit-1.35%2B-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![SQLite](https://img.shields.io/badge/storage-SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![Tests](https://img.shields.io/badge/tests-136%20passing-2E7D5B)](#testing--ci)
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/tests.yml)
 
----
+![Orbnest executive dashboard](assets/screenshots/dashboard.jpg)
 
-## 🌟 Key Capabilities
-
-### 1. ⚡ Executive Dashboard
-- **Real-Time KPI Cards**: Active tasks, overdue count, monthly net cash flow, and habit completion percentages.
-- **Cash Flow Trends**: Interactive Plotly bar visualizations comparing monthly income versus expenditures.
-- **Productivity Velocity Gauge**: Radial indicator displaying task completion progress.
-- **Smart Notification Stack**: Alerts for overdue deadlines, upcoming deliverables, and habit reminders.
-
-### 2. 📋 Task & Priority Management
-- Full CRUD operations: Create, edit, prioritize, schedule, and mark tasks complete.
-- **Deadline Intelligence**: Automated calculation of overdue items and upcoming deliverable countdowns.
-- **Priority Matrix**: `Urgent`, `High`, `Medium`, and `Low` classifications with custom badges.
-- **Multi-Factor Filtering**: Instant filtering by status, priority level, text search, and sorting.
-
-### 3. 💰 Financial Intelligence & Expense Tracker
-- **Income & Expense Ledger**: Detailed transaction tracking with dates, merchants, and categories.
-- **Automated Heuristic Categorization**: Intelligently infers transaction categories based on description keywords as you type.
-- **Visual Analytics**: Interactive Donut chart breakdown by category and 6-month historical trend analysis.
-- **Financial Metrics**: Instant calculation of monthly income, total expenses, net savings, and savings rate percentage.
-
-### 4. 🎯 Habit Tracking & Streak Engine
-- **Custom Routines**: Daily or weekly frequency targets with custom counts.
-- **7-Day Interactive Matrix**: Visual rolling window table with instant check-in toggles.
-- **Streak Calculation Algorithm**: Computes both active current streaks and all-time longest streaks.
-- **Discipline Analytics**: Calculates daily completion percentages and habit adherence rates.
-
-### 5. 📄 Document Intelligence (PyMuPDF)
-- **Multi-Format Ingestion**: Upload `.pdf` and `.txt` files directly into SQLite.
-- **Automated Chunking**: Sliding-window text chunker (400 words with 50-word overlap) preserving semantic context.
-- **Document Q&A**: Ask natural language questions against uploaded files with keyword/semantic chunk retrieval.
-- **Executive Summaries**: One-click extraction of key takeaways and critical points.
-
-### 6. 🚨 Smart Notification Engine
-- **Proactive Alerts**:
-  - `Danger`: Overdue tasks, deficit spending.
-  - `Warning`: Deadlines due today or tomorrow.
-  - `Info`: Incomplete daily habits.
-  - `Success`: 100% daily habit completion.
-- **Automated Daily Briefing**: Synthesizes a cohesive executive summary paragraph of the user's current day.
-
-### 7. 🤖 AI Executive Chief of Staff
-- **Live State Awareness**: Injects real-time database state (overdue tasks, pending priorities, monthly finances, habit streaks, document chunks) directly into the AI context window.
-- **Multi-Turn Conversational Memory**: Stores conversation history in SQLite for seamless context retention.
-- **Zero-Crash Offline Intelligence**: If no OpenAI API key is configured or network is offline, automatically activates a built-in deterministic assistant to answer task, financial, habit, and document queries without errors.
-
-### 8. 🎙️ Multilingual Voice Agent (Urdu, Saraiki, English, Korean)
-- **4-Language Fluidity**: Full bidirectional understanding and vocal speech in:
-  - 🇵🇰 **Urdu (اردو)**: Shusta Nastaliq & Roman Urdu
-  - 🌾 **Saraiki (سرائیکی)**: Authentic regional vocabulary (تہاݙا، میݙا، کیویں، کم کار) and Perso-Arabic phonetics
-  - 🇰🇷 **Korean (한국어)**: Natural polite conversational Korean (존댓말 / 해요체)
-  - 🇺🇸 **English**: Executive, voice-friendly brevity
-- **Microphone Recording & Whisper STT**: Directly record voice queries via `st.audio_input` with automated transcription.
-- **Audio Speech Synthesis (TTS)**: Listens to responses with OpenAI TTS and gTTS audio playback.
-- **Context-Aware Intent Engine**: Voice queries directly query tasks, finances, habits, and deadlines.
+Orbnest is a desktop-class personal operating system built with Streamlit and SQLite.
+It keeps your commitments, cash flow, routines, documents and study sessions in a single
+file you own, and it degrades gracefully: every AI feature has a deterministic offline
+path, so nothing breaks without an API key or a network connection.
 
 ---
 
-## 🏗️ Architecture & Project Structure
+## Table of contents
+
+- [Why Orbnest](#why-orbnest)
+- [Screenshots](#screenshots)
+- [Feature tour](#feature-tour)
+  - [Today — one page for the day](#today--one-page-for-the-day)
+  - [Hydration reminders](#hydration-reminders)
+  - [Tasks, archiving and CSV import](#tasks-archiving-and-csv-import)
+  - [Financial intelligence](#financial-intelligence)
+  - [Habits and streaks](#habits-and-streaks)
+  - [Study and focus partner](#study-and-focus-partner)
+  - [Documents, search and spaced repetition](#documents-search-and-spaced-repetition)
+  - [Notes](#notes)
+  - [AI Nova](#ai-nova)
+  - [Works across every workspace](#works-across-every-workspace)
+  - [Phones and tablets](#phones-and-tablets)
+- [Architecture](#architecture)
+- [Data model and migrations](#data-model-and-migrations)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Testing and CI](#testing--ci)
+- [Security and privacy](#security-and-privacy)
+- [Changelog](#changelog)
+- [Roadmap](#roadmap)
+
+---
+
+## Why Orbnest
+
+| | |
+|---|---|
+| **Local-first** | Every account is one SQLite file under `data/users/`. Nothing leaves the machine unless you configure an AI provider. |
+| **Multi-account** | Each account has an isolated database, its own preferences and its own login. Two people can share one install without seeing each other's data. |
+| **Complete, not scattered** | Tasks, budgets, routines, documents, notes, focus sessions and study deadlines share one data model, so notifications and the daily briefing can reason across all of them. |
+| **Honest failure modes** | No API key, no problem: AI Nova falls back to a deterministic assistant. No SQLite FTS5, no problem: document search falls back to a keyword scorer. |
+| **Tested** | 136 unit, integration and view-rendering tests, run by GitHub Actions on every push. |
+
+---
+
+## Screenshots
+
+| Today — agenda, hydration and review queue | Task board |
+|---|---|
+| ![Today](assets/screenshots/today.jpg) | ![Tasks](assets/screenshots/tasks.jpg) |
+
+| Financial intelligence | Habit matrix |
+|---|---|
+| ![Finance](assets/screenshots/finance.jpg) | ![Habits](assets/screenshots/habits.jpg) |
+
+| Document intelligence | iPad Notes |
+|---|---|
+| ![Documents](assets/screenshots/documents.jpg) | ![Notes](assets/screenshots/notes.jpg) |
+
+<details>
+<summary><strong>Phone layout</strong> — 390 px wide, real interaction targets</summary>
+
+![Orbnest on a phone](assets/screenshots/today-phone.png)
+
+</details>
+
+---
+
+## Feature tour
+
+### Today — one page for the day
+
+The Today workspace gathers everything that needs attention into one scroll:
+overdue and due-today tasks, habit check-ins, focus progress, budget warnings,
+recurring commitments that fire today, the flashcard review queue, a 30/60/90-day
+cash-flow forecast and a weekly review with a portable Markdown export.
+
+A one-click **`.ics` export** puts the same agenda into Google Calendar, Apple
+Calendar or Outlook.
+
+### Hydration reminders
+
+Water is tracked like anything else in Orbnest: a log of drinks, a daily goal and
+a reminder cadence — **every two hours by default**, with the option to change it.
+
+![Hydration reminder](assets/screenshots/hydration-reminder.jpg)
+
+- **Full options, not a fixed timer.** Interval presets from 30 minutes to 4 hours
+  plus a custom value (15–480 minutes), glass size (100–1000 ml), daily goal
+  (0.5–6 L), quiet hours with configurable start and end, and an on/off switch.
+- **Reminders that actually arrive.** The app checks the schedule on every run and,
+  while a tab is open, once a minute via a Streamlit fragment — so a two-hour
+  cadence fires without you clicking anything. A toast appears in the corner and
+  the same reminder joins the dashboard notification stack.
+- **No double-firing.** Showing a reminder advances the schedule; logging a drink
+  restarts the clock from that moment.
+- **Snooze with a purpose.** 15/30/60-minute snooze, "test reminder" to preview the
+  notification, undo for a misclick, and a clear-today action.
+- **Progress you can read.** Today's total, percentage of goal, glasses, streak of
+  consecutive days at goal, and the last seven days at a glance.
+
+### Tasks, archiving and CSV import
+
+Full CRUD with four priorities, status workflow, due dates, keyword search and
+sorting. Completed tasks can be **archived** instead of deleted — they leave the
+board, metrics and notifications but stay restorable. Tasks can also be imported
+from CSV with row-level validation, and a focus session can name the task it
+belongs to so the board shows real time invested.
+
+### Financial intelligence
+
+Income and expense ledger with heuristic category suggestion, monthly budgets per
+category, a category donut, a six-month cash-flow chart, a savings-rate metric and
+CSV import. Budget thresholds feed the notification engine, so *"Housing 92% used"*
+appears on the dashboard, not just inside Finance.
+
+### Habits and streaks
+
+Daily or weekly habits with target counts, a 7-day check-in matrix, current and
+longest streaks, streak freezes, a 16-week consistency heatmap and adherence
+percentages.
+
+### Study and focus partner
+
+Pomodoro, deep-work and custom timers with an animated companion, custom clock
+presets, per-subject deadlines with a pace forecast (*"you need 42 min/day"*), a
+daily focus goal with history, and streaks. Sessions can link to a document being
+studied.
+
+### Documents, search and spaced repetition
+
+Upload PDFs and text files; they are chunked (400 words, 50-word overlap) and
+indexed in **SQLite FTS5** with sync triggers and a keyword-scorer fallback.
+Ask questions against the library, generate summaries and flashcards, and review
+the cards on an **SM-2 schedule** — graded answers set the next due date, so the
+queue in Today is always the right size.
+
+### Notes
+
+Apple-Notes-style notes with folders, pinning and colours, included in global
+search.
+
+### AI Nova
+
+A conversational assistant with live state awareness — overdue tasks, pending
+priorities, monthly finances, habit streaks and document context all go into the
+prompt. Multi-turn history is stored per account. Supported engines:
+
+| Provider | Cost | Notes |
+|---|---|---|
+| Built-in offline intelligence | Free | Deterministic answers and actions, no key, no network |
+| Groq | Free tier | Llama 3.3 70B and friends, very fast |
+| OpenRouter | Free models | Open-source models behind one key |
+| Ollama | Free | Runs locally on your machine |
+| OpenAI | Paid | GPT-4o / GPT-4o-mini |
+
+The multilingual voice agent (Urdu, Saraiki, Korean, English) records from the
+microphone, transcribes and answers with speech synthesis.
+
+### Works across every workspace
+
+- **Search everything** — one sidebar box searches tasks, notes, finance,
+  documents, habits and flashcards, with buttons that jump straight to the hit.
+- **Smart notifications** — overdue work, deadlines, habit gaps, budget breaches,
+  study pace, recurring commitments and hydration, ranked by severity.
+- **Diagnostics** — a 🩺 System health & logs drawer reports schema version,
+  database size, row counts, last backup and the most recent log lines.
+- **Backups** — download the whole account as a `.zip` and restore it later with
+  validation and a pre-restore safety copy.
+- **Recurring commitments** — rent, salary or a weekly review repeat daily,
+  weekly or monthly, written lazily as ordinary rows so every other feature keeps
+  working.
+- **Two themes** — Cozy Cream and Midnight Velvet, driven from one stylesheet.
+
+### Phones and tablets
+
+The layout collapses to a single column under 820 px, the sidebar becomes a
+drawer at `min(88vw, 420px)`, metric tiles shrink to compact rows, forms get
+full-width submit buttons, and focus rings, contrast and reduced-motion
+preferences are respected.
+
+---
+
+## Architecture
 
 ```
-AI-Powered Personal Command Center/
-├── app.py                      # Main Streamlit application & view routing
-├── requirements.txt            # Production dependencies
-├── .env.example                # Environment variable template
-├── README.md                   # System documentation
-│
-├── config/
-│   ├── __init__.py
-│   └── settings.py             # Path resolution, constants, environment settings
-│
-├── database/
-│   ├── __init__.py
-│   ├── connection.py           # SQLite connection context manager (WAL mode, FKs)
-│   └── schema.py               # DDL schemas & automated table initialization
-│
-├── services/
-│   ├── __init__.py
-│   ├── task_service.py         # Task business logic, CRUD & metrics
-│   ├── expense_service.py      # Expense tracking, budget calculation, category inference
-│   ├── habit_service.py        # Habit tracking, streak engine & matrices
-│   ├── document_service.py     # PyMuPDF ingestion, chunking & retrieval
-│   ├── notification_service.py # Alert engine (deadlines, overdues, briefings)
-│   ├── analytics_service.py    # Plotly interactive visualization builders
-│   ├── ai_service.py           # OpenAI client, dynamic prompt context & offline fallback
-│   └── voice_service.py        # Speech-to-text, TTS & multilingual agent (Urdu/Saraiki/EN/KO)
-│
-├── ui/
-│   ├── __init__.py
-│   ├── styles.py               # Commercial SaaS dark theme stylesheet
-│   ├── components.py           # Reusable metric cards, banners, and badges
-│   └── views/
-│       ├── __init__.py
-│       ├── dashboard_view.py   # Primary executive overview
-│       ├── tasks_view.py       # Task board and deadline manager
-│       ├── expenses_view.py    # Financial tracker and spending charts
-│       ├── habits_view.py      # Habit matrix and streak tracker
-│       ├── documents_view.py   # Document library and Q&A engine
-│       ├── assistant_view.py   # Conversational AI chat interface
-│       └── voice_view.py       # Multilingual Voice Agent interface
-│
-├── data/
-│   └── command_center.db       # Persistent SQLite database (auto-created)
-│
-└── tests/
-    ├── __init__.py
-    ├── test_core_services.py   # Task, Expense, and Habit unit tests
-    ├── test_all_services.py    # Document, Notification, Analytics, and AI tests
-    └── test_voice_service.py   # Multilingual Voice Agent unit & integration tests
+app.py                     Entry point: auth gate, theme, sidebar, view routing
+launcher.py                Convenience launcher (Windows: launch.bat)
+config/settings.py         Paths, provider configuration, domain constants
+
+database/
+  connection.py            Per-account SQLite connection (WAL, foreign keys)
+  schema.py                Base DDL + init_db()
+  migrations.py            Versioned steps (PRAGMA user_version), currently v4
+  auth.py                  Accounts, salted hashes, sessions, throttling
+
+services/
+  task_service.py          Tasks, metrics, archiving
+  expense_service.py       Ledger, budgets, currency, summaries
+  habit_service.py         Habits, logs, streaks, heatmap
+  document_service.py      PDF/TXT ingestion, chunking, FTS search, Q&A
+  review_service.py        SM-2 scheduling, weekly review and export
+  study_service.py         Sessions, goals, deadlines, pace
+  notes_service.py         Notes and folders
+  hydration_service.py     Water log, reminder schedule, notification
+  forecast_service.py      Scheduled outflow and month projection
+  import_service.py        Validated CSV import (transactions, tasks)
+  search_service.py        Cross-module search
+  recurring_service.py     Recurring rules and materialisation
+  notification_service.py  Alert engine and daily briefing
+  agenda_service.py        Today agenda and .ics export
+  analytics_service.py     Plotly builders
+  diagnostics.py           Append-only log and health snapshot
+  preferences.py           Per-account settings (app_settings)
+  ai_service.py            Provider client, prompt context, offline fallback
+  ai_response.py           Deterministic assistant
+  voice_service.py         Speech-to-text, TTS, intent handling
+  backup_service.py        Account export and restore
+
+ui/
+  glass_theme.py           Cozy Cream theme, single source of colour
+  dark_theme.py            Midnight Velvet theme
+  auth_view.py             Sign-in and registration gate
+  components.py            Metric tiles, banners, badges
+  cache.py                 Account-scoped dashboard caches
+  views/                   dashboard, today, tasks, expenses, habits,
+                           documents, study, notes, assistant, voice
+
+tests/                     Unit, integration and view-rendering suites
+tools/reset_password.py    Local password recovery
+.github/workflows/tests.yml  ruff + full test suite on every push
 ```
+
+Design rules the codebase follows:
+
+1. **Services own the SQL.** Views and the AI layer call functions, never queries.
+2. **Every account is a database.** `set_active_db(user_db_path(user))` happens
+   once per run, before anything reads data.
+3. **Schema changes are numbered migrations.** Never edited after shipping, always
+   idempotent, always reversible in practice by re-running.
+4. **Colour lives in one file.** `ui/glass_theme.py` is the only place that defines
+   the palette; views use tokens and component classes.
 
 ---
 
-## 🚀 Quickstart Guide
+## Data model and migrations
 
-### 1. Install Dependencies
+`init_db()` creates the base tables and then applies pending steps from
+`database/migrations.py`, tracked in `PRAGMA user_version`:
+
+| Version | Adds |
+|---|---|
+| 1 | Baseline marker for pre-migration databases |
+| 2 | `recurring_rules`, `app_settings`, task link on study sessions |
+| 3 | SM-2 columns on flashcards, `tasks.archived_at`, FTS5 over document chunks |
+| 4 | `hydration_logs` for water tracking and reminder history |
+
+Each step is written to be safe on a database that is already current, and the
+whole upgrade runs inside the same transaction as table creation — so a failed
+upgrade never leaves a half-migrated account.
+
+---
+
+## Getting started
+
+**Requirements:** Python 3.11 or newer, on Windows, macOS or Linux.
+
 ```bash
+# 1. Install
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
 
-### 2. Configure Environment (Optional)
-Copy `.env.example` to `.env`:
-```bash
-cp .env.example .env
-```
-Add your OpenAI API key:
-```env
-OPENAI_API_KEY=sk-proj-...
-OPENAI_MODEL=gpt-4o-mini
-```
-*(Note: You can also enter or update your API key directly inside the application's sidebar settings drawer at any time!)*
-
-### 3. Launch the Application
-```bash
+# 2. Run
 streamlit run app.py
 ```
 
-### 4. Explore with Demo Data
-Click **"🛠️ Sample Data Tools"** -> **"🌱 Populate Sample Data"** in the sidebar to populate realistic tasks, expenses, and habits in seconds to test the charts and assistant immediately.
+On Windows you can also double-click `launch.bat`.
 
-### 5. Running the Automated Test Suite
-Run all unit and integration tests across all services:
-```bash
-python -m unittest discover -s tests -p "test_*.py"
-```
+**3. Create an account.** The first screen asks for a username and password. Each
+account gets its own database file, so signing in as someone else switches the
+entire workspace.
 
----
+**4. Optional demo data.** Sidebar → *🛠️ Sample Data Demo* → *🌱 Populate Sample
+Data* fills an empty account with tasks, transactions and habits so every chart
+has something to show.
 
-## 🛡️ Reliability & Security Principles
-- **No Hardcoded Secrets**: Secrets are loaded via `.env` or session inputs; never stored in code.
-- **SQL Injection Prevention**: All SQL queries use strict parameter substitution (`?`).
-- **Data Integrity**: Foreign keys (`PRAGMA foreign_keys = ON;`) and cascading deletes prevent orphaned records.
-- **High Concurrency**: SQLite WAL mode (`PRAGMA journal_mode = WAL;`) supports simultaneous reads and writes.
+Nothing else is required. The app runs with no API key, no `.env` file and no
+network connection.
 
 ---
 
-## 🆕 What's new in v1.2.0
+## Configuration
 
-### 📅 Today — one page for the day
-New sidebar workspace that collects **overdue tasks, what is due today and tomorrow, habit check-ins, focus progress, budget warnings and recurring commitments** in one place, with a one-click **`.ics` calendar export** (Google Calendar, Apple Calendar, Outlook).
+Copy `.env.example` to `.env` if you prefer file-based configuration; providers can
+also be switched live from *Sidebar → ⚙️ AI Intelligence Engine*.
 
-### 🔁 Recurring commitments
-Rent, salary, a weekly review or a daily standup can now repeat **Daily / Weekly / Monthly**. Occurrences are written lazily as normal tasks and expenses the next time the app opens, so budgets, dashboards and notifications keep working unchanged — no background process required.
+| Variable | Purpose |
+|---|---|
+| `AI_PROVIDER` | `Built-in Offline Intelligence`, `Groq`, `OpenRouter`, `Ollama` or `OpenAI` |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Paid OpenAI access |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Free Groq tier |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Free OpenRouter models |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | Local Ollama endpoint |
+| `COMMAND_CENTER_DB_PATH` | Override the database location |
+| `COMMAND_CENTER_AUTH_DB`, `COMMAND_CENTER_USERS_DIR` | Keep accounts elsewhere (used by tests and demo instances) |
+| `COMMAND_CENTER_LOG_DIR` | Where the diagnostics log is written |
 
-### 💾 Backup & restore
-Download the whole account as a single `.zip` (database + manifest) from **Account & Security**, and restore it later. A restore validates the archive, refuses backups belonging to another account, and keeps a `*.pre-restore-*.db` safety copy of your current data.
+Display currency (PKR or USD) is a per-account setting in *Account & Security* and
+is applied by the dashboard, briefing, notifications, budgets and Finance page.
 
-### ⏱️ Tasks and focus sessions are linked
-A logged session can name the task it belonged to; the task board then shows **how much real focus time** each commitment received, and that task is completed with the session.
+---
 
-### 🔔 Budget alerts
-Category budgets now feed the notification engine, so **"Groceries 92% used"** or **"Housing budget exceeded"** appears on the dashboard instead of only inside the Finance page.
+## Testing and CI
 
-### 💱 One currency everywhere
-A single display-currency setting (PKR or USD) is used by the dashboard, the daily briefing, notifications, budgets and the finance page — no more `$` next to `Rs.`.
-
-### 🔐 Account hardening
-- **Sign out of every device** revokes all saved tokens at once.
-- **Login throttling**: five failed attempts pause sign-in for ten minutes.
-- **Password recovery** for a lost password, run locally:
-  ```bash
-  python tools/reset_password.py           # list accounts
-  python tools/reset_password.py <username>
-  ```
-- Session tokens are also stored in a cookie, so opening the bare address no longer signs you out. The `?s=` parameter is only removed once the cookie has been read back successfully.
-- The dead `<head>`/PWA block was removed: Streamlit renders markdown inside `<body>`, so those tags never took effect.
-
-### 🧱 Schema migrations
-`init_db()` now tracks a `PRAGMA user_version` and applies numbered steps from `database/migrations.py`, so future columns and tables reach existing databases safely. Every step is idempotent.
-
-### 🧰 Developer tooling
 ```bash
-pip install ruff
-ruff check .                                  # syntax + undefined names
-python -m unittest discover -s tests -p "test_*.py"
+python -m unittest discover -s tests -p "test_*.py"    # 136 tests
+pip install ruff && ruff check .                       # correctness lint
 ```
-A GitHub Actions workflow (`.github/workflows/tests.yml`) runs the linter and the full suite on every push, and `pyproject.toml` pins the ruff configuration.
 
-### ⚡ Dashboard caching
-The dashboard's aggregate reads are cached with `st.cache_data`, keyed on the account's database path plus its WAL signature, so numbers refresh the moment anything is written and two signed-in accounts never share cache entries.
+Suites cover core services, auth and session flows, study logic, notes, voice and
+action parsing, the follow-up batch (archiving, SM-2, forecast, CSV import, search,
+diagnostics), hydration reminders, and a smoke test that renders **all nine
+workspaces** for a seeded account — the test that caught two views that could never
+render. Every test runs against a throwaway database in a temp directory, so real
+accounts are never touched.
+
+`tests.yml` runs ruff and the full suite on every push and pull request.
+
+---
+
+## Security and privacy
+
+- **Per-account isolation.** Data lives in `data/users/<account>-<hash>.db`; the
+  auth store holds only usernames, salts and password hashes.
+- **Hashed passwords.** PBKDF2 with a per-account salt; the plaintext is never
+  stored or logged.
+- **Session hardening.** Opaque tokens in an HTTP cookie (plus a URL parameter for
+  first navigation), revocable individually or all at once, with five-attempt
+  login throttling and a local recovery tool (`tools/reset_password.py`).
+- **Parameterised SQL everywhere.** No string-built queries, foreign keys on, WAL
+  mode for concurrent reads.
+- **Secrets stay out of the repo.** Keys come from `.env` or session input; `.env`,
+  logs and uploaded files are gitignored.
+- **Nothing phones home.** The only outbound calls are the AI provider you choose.
+
+---
+
+## Changelog
+
+### v1.3.0 — hydration, review and mobile
+
+- **Hydration reminders** with a full option set, `hydration_logs` (schema v4),
+  toasts, snooze, streaks and dashboard notifications.
+- **Spaced repetition** (SM-2) for document flashcards, with a review queue on Today.
+- **Weekly review** with a Markdown export, and a **cash-flow forecast** built from
+  recurring rules.
+- **CSV import** for transactions and tasks, with row-level validation.
+- **Global search** across tasks, notes, finance, documents, habits and flashcards;
+  document search now uses FTS5 when available.
+- **Diagnostics**: an append-only log, a health snapshot and a sidebar drawer.
+- **Task archiving** (restorable), so completed work leaves the board without
+  losing history.
+- **Accessibility and mobile pass**: drawer sizing, tap targets, focus rings,
+  reduced-motion support and a compact metric layout under 820 px.
+
+### v1.2.0 — the Today release
+
+- Today workspace with agenda, calendar export and recurring commitments.
+- Account backup/restore, budget alerts, one display currency, session hardening.
+- Schema migrations introduced.
+
+### Earlier
+
+- Nine workspaces, multilingual voice agent, offline AI fallback, dark theme,
+  study companion, document Q&A and analytics.
+
+---
+
+## Roadmap
+
+Shortlisted next steps, roughly in build order (see the discussion in the project
+notes for the reasoning):
+
+1. **OS-level reminders** — an optional tray agent so hydration and deadlines
+   notify even when the tab is closed.
+2. **Natural-language quick capture** — "spent 1,400 on groceries" parsed into a
+   transaction from the search box.
+3. **Monthly report** — the weekly review extended to a PDF/HTML month-in-review.
+4. **Bank CSV profiles** — saved column mappings per bank so imports need no edits.
+5. **Shared spaces** — optional household budgets with per-member attribution.
+6. **Encrypted backups** — passphrase-protected archives for cloud storage.
+7. **Keyboard-first navigation** — command palette and shortcuts.
+8. **Mobile install (PWA)** — offline shell and home-screen icon for the same app.
+
+---
+
+<p align="center">
+  <strong>Orbnest</strong> — your cozy space to stay on track.
+</p>
