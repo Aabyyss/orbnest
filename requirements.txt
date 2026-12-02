@@ -6,3 +6,4 @@ openai>=1.30.0
 python-dotenv>=1.0.0
 pydantic>=2.7.0
 gTTS>=2.5.0
+pystray>=0.19.5  # optional: tray icon for tools/tray_agent.py
