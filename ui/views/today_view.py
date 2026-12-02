@@ -212,6 +212,117 @@ def _render_weekly_review() -> None:
         )
 
 
+def _render_monthly_report() -> None:
+    """A printable month-in-review page, built from the same numbers as Today."""
+    from services.expense_service import format_currency, get_currency_preference
+    from services.review_service import build_monthly_review, monthly_report_html
+
+    with st.expander("📊 Monthly report · printable", expanded=False):
+        try:
+            review = build_monthly_review()
+        except Exception:
+            st.caption("The monthly report is unavailable for this account.")
+            return
+
+        st.caption(f"{review['label']} · {review['start']} → {review['end']}")
+        m1, m2, m3, m4 = st.columns(4)
+        with m1:
+            render_metric_card("Done", str(review["tasks_done"]), subtext="Tasks completed", color="emerald")
+        with m2:
+            render_metric_card("Focus", f"{review['focus_minutes']}m", subtext="Deep work", color="violet")
+        with m3:
+            render_metric_card(
+                "Net",
+                format_currency(review["net"]),
+                subtext=f"{int(review['savings_rate'])}% savings rate",
+                color="emerald" if review["net"] >= 0 else "rose",
+            )
+        with m4:
+            render_metric_card(
+                "Water",
+                f"{review['water_total_ml'] / 1000:.1f} L",
+                subtext=f"{review['water_days_met']} day(s) at goal",
+                color="sky",
+            )
+
+        st.download_button(
+            "⬇️ Download month report (.html)",
+            data=monthly_report_html(review, get_currency_preference()),
+            file_name=f"orbnest-month-{review['month']}.html",
+            mime="text/html",
+            use_container_width=True,
+        )
+        st.caption("Open the downloaded page and print it if you want a PDF copy.")
+
+
+def _render_patterns() -> None:
+    """Cross-module observations: what a good day tends to look like."""
+    from services.insights_service import patterns
+
+    with st.expander("🔗 Patterns · what makes a good day", expanded=False):
+        try:
+            found = patterns()
+        except Exception:
+            st.caption("Patterns are unavailable for this account.")
+            return
+        if not found:
+            st.caption(
+                "Log focus time, habits, spending and water for a couple of weeks and "
+                "the patterns hiding in your history will show up here."
+            )
+            return
+        for item in found:
+            st.markdown(f"**{item['icon']} {item['title']}**")
+            st.caption(item["detail"])
+        st.caption("Observations, not causes — read them as hints, not rules.")
+
+
+def _render_desktop_reminders(state: dict) -> None:
+    """Options for the tray agent that fires reminders with the browser closed."""
+    from services import reminder_engine
+
+    with st.expander("🖥️ Desktop reminders (tray agent)", expanded=False):
+        st.caption(
+            "Start `tray.bat` (or `python tools/tray_agent.py`) to receive hydration "
+            "and task reminders as Windows toasts while Orbnest is closed. Add "
+            "`--install-autostart` once to start it with Windows."
+        )
+        hour = st.selectbox(
+            "Task digest time",
+            list(range(24)),
+            index=reminder_engine.get_digest_hour(),
+            format_func=lambda value: f"{value:02d}:00",
+            help="After this hour the agent sends one summary of overdue and due-today tasks.",
+            key="tray_digest_hour_choice",
+        )
+        d1, d2 = st.columns(2)
+        with d1:
+            if st.button("💾 Save digest time", key="tray_digest_save", use_container_width=True):
+                try:
+                    reminder_engine.set_digest_hour(int(hour))
+                except ValueError as exc:
+                    st.error(str(exc))
+                else:
+                    st.toast(f"Task digest set for {int(hour):02d}:00.", icon="🖥️")
+                    st.rerun()
+        with d2:
+            if st.button("🔔 Send test toast", key="tray_test_toast", use_container_width=True):
+                try:
+                    from tools.tray_agent import send_toast
+
+                    sent = send_toast(
+                        "Orbnest desktop reminders",
+                        f"Water: {state['total_ml']} of {state['goal_ml']} ml today.",
+                    )
+                except Exception as exc:
+                    st.error(f"Could not show a toast: {exc}")
+                else:
+                    if sent:
+                        st.toast("Test toast sent — check your notifications.", icon="🔔")
+                    else:
+                        st.warning("Windows did not accept the toast on this machine.")
+
+
 def _render_hydration() -> None:
     """Water log, goal progress and every reminder option in one place."""
     from services import hydration_service as hydration
@@ -307,7 +418,7 @@ def _render_hydration() -> None:
                 st.toast("Last drink removed.", icon="↩️")
             st.rerun()
 
-    b1, b2, b3 = st.columns(3)
+    b1, b2, b3, b4 = st.columns(4)
     with b1:
         snooze_minutes = st.selectbox(
             "Snooze for",
@@ -324,12 +435,28 @@ def _render_hydration() -> None:
             st.rerun()
     with b3:
         st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        if st.button("🌙 Skip today", key="hydration_skip_today", use_container_width=True):
+            until = hydration.skip_today()
+            st.toast(f"Reminders resume {until.strftime('%a %H:%M')}.", icon="🌙")
+            st.rerun()
+    with b4:
+        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
         if st.button("🔔 Test reminder", key="hydration_test", use_container_width=True):
             st.toast(
                 f"Time for water — {state['total_ml']} of {state['goal_ml']} ml today "
                 f"({state['remaining_ml']} ml to go).",
                 icon="💧",
             )
+
+    if state["can_freeze"]:
+        st.info(
+            "Yesterday fell short of the goal. A grace day keeps the streak alive — "
+            "you get one per week."
+        )
+        if st.button("🕊️ Use a grace day", key="hydration_freeze", use_container_width=False):
+            if hydration.use_streak_freeze():
+                st.toast("Grace day used — streak preserved.", icon="🕊️")
+            st.rerun()
 
     with st.expander("⚙️ Reminder options", expanded=False):
         interval_presets = sorted(hydration.INTERVAL_CHOICES)
@@ -429,6 +556,8 @@ def _render_hydration() -> None:
             removed = hydration.reset_day()
             st.toast(f"Cleared {removed} entr{'y' if removed == 1 else 'ies'} from today.", icon="🧹")
             st.rerun()
+
+    _render_desktop_reminders(state)
 
 
 def render_today_view() -> None:
@@ -556,6 +685,8 @@ def render_today_view() -> None:
     _render_review_queue()
     _render_forecast()
     _render_weekly_review()
+    _render_monthly_report()
+    _render_patterns()
 
     st.markdown("<hr style='margin: 20px 0; border: none; border-top: 1px solid #e8e0d4;'>", unsafe_allow_html=True)
 
@@ -567,6 +698,50 @@ def render_today_view() -> None:
         "Rent, salary, weekly reviews: each rule writes a normal task or expense automatically "
         "when it comes due, so budgets and notifications keep working."
     )
+
+    try:
+        from services.expense_service import format_currency as _format_currency
+        from services.recurring_detection import detect_recurring, track_as_rule
+
+        detected = detect_recurring()
+    except Exception:
+        detected = []
+
+    if detected:
+        st.markdown("##### 🔎 Looks recurring")
+        st.caption(
+            "Repeated expenses with a steady cadence. Track one as a bill and it joins the "
+            "forecast and reminders automatically."
+        )
+        for _index, _candidate in enumerate(detected[:4]):
+            _row = st.columns([3.2, 1.3, 1.0])
+            with _row[0]:
+                st.markdown(
+                    f"**{_candidate['title']}**  \n"
+                    f"<small>{_candidate['frequency']} · {_candidate['occurrences']} times · "
+                    f"last {_candidate['last_date']}</small>",
+                    unsafe_allow_html=True,
+                )
+            with _row[1]:
+                st.markdown(
+                    f"**{_format_currency(_candidate['amount'])}**  \n"
+                    f"<small>next ~{_candidate['next_due']}</small>",
+                    unsafe_allow_html=True,
+                )
+            with _row[2]:
+                if st.button(
+                    "Track",
+                    key=f"track_recurring_{_index}",
+                    use_container_width=True,
+                    help="Create a recurring expense from this pattern",
+                ):
+                    try:
+                        track_as_rule(_candidate)
+                    except ValueError as _exc:
+                        st.error(str(_exc))
+                    else:
+                        st.toast(f"Tracking “{_candidate['title']}” from now on.", icon="🔁")
+                        st.rerun()
 
     with st.expander("➕ Add a recurring item", expanded=False):
         kind_label = st.radio(

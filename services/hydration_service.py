@@ -14,7 +14,7 @@ optional ``now`` so tests can move the clock without sleeping.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, Dict, List, Optional
 
 from database.connection import db_session
@@ -32,6 +32,11 @@ KEY_QUIET = "hydration_quiet_hours"
 KEY_QUIET_START = "hydration_quiet_start"
 KEY_QUIET_END = "hydration_quiet_end"
 KEY_NEXT = "hydration_next_reminder"
+KEY_FREEZES = "hydration_freeze_dates"
+
+#: One missed day can be forgiven per week, so a single off day does not wipe
+#: a long streak. Frozen dates are stored in ``app_settings`` as ISO dates.
+FREEZE_WINDOW_DAYS = 7
 
 DEFAULT_INTERVAL_MINUTES = 120  # every two hours
 DEFAULT_GOAL_ML = 2000
@@ -202,6 +207,19 @@ def remind_now(now: Optional[datetime] = None) -> None:
     set_setting(KEY_NEXT, (now - timedelta(seconds=1)).isoformat(timespec="seconds"))
 
 
+def skip_today(now: Optional[datetime] = None) -> datetime:
+    """Silences reminders for the rest of the day without pausing them."""
+    now = now or datetime.now()
+    settings = get_settings()
+    wake_hour = settings["quiet_end"] if settings["quiet_hours"] else 8
+    tomorrow = now.date() + timedelta(days=1)
+    until = datetime.combine(tomorrow, time(hour=max(0, min(23, wake_hour))))
+    if until <= now:
+        until = now + timedelta(hours=1)
+    set_setting(KEY_NEXT, until.isoformat(timespec="seconds"))
+    return until
+
+
 def next_reminder_label(now: Optional[datetime] = None) -> str:
     """Human wording for the next reminder, e.g. ``in 1h 05m``."""
     now = now or datetime.now()
@@ -322,6 +340,46 @@ def daily_history(days: int = 7, today: Optional[date] = None) -> List[Dict[str,
     return history
 
 
+def freeze_dates() -> List[date]:
+    raw = get_setting(KEY_FREEZES, "") or ""
+    dates = []
+    for piece in str(raw).split(","):
+        piece = piece.strip()
+        if not piece:
+            continue
+        try:
+            dates.append(date.fromisoformat(piece))
+        except ValueError:
+            continue
+    return sorted(dates)
+
+
+def can_use_freeze(day: Optional[date] = None) -> bool:
+    """True when yesterday missed the goal and no grace day was used this week."""
+    day = day or date.today()
+    goal = get_settings()["goal_ml"]
+    if goal <= 0:
+        return False
+    yesterday = day - timedelta(days=1)
+    if total_ml(yesterday) >= goal:
+        return False
+    freezes = freeze_dates()
+    if yesterday in freezes:
+        return False
+    window_start = day - timedelta(days=FREEZE_WINDOW_DAYS)
+    return not any(window_start <= frozen <= day for frozen in freezes)
+
+
+def use_streak_freeze(day: Optional[date] = None) -> bool:
+    """Forgets one missed day so the goal streak survives it."""
+    day = day or date.today()
+    if not can_use_freeze(day):
+        return False
+    freezes = freeze_dates() + [day - timedelta(days=1)]
+    set_setting(KEY_FREEZES, ",".join(item.isoformat() for item in sorted(set(freezes))))
+    return True
+
+
 def goal_streak(day: Optional[date] = None, lookback_days: int = 400) -> int:
     """
     Consecutive days that hit the goal.
@@ -341,12 +399,16 @@ def goal_streak(day: Optional[date] = None, lookback_days: int = 400) -> int:
             (start.isoformat(), day.isoformat()),
         ).fetchall()
     totals = {str(row[0]): int(row[1] or 0) for row in rows}
+    frozen = {item.isoformat() for item in freeze_dates()}
+
+    def met(candidate: date) -> bool:
+        return totals.get(candidate.isoformat(), 0) >= goal or candidate.isoformat() in frozen
 
     cursor = day
-    if totals.get(cursor.isoformat(), 0) < goal:
+    if not met(cursor):
         cursor = day - timedelta(days=1)
     streak = 0
-    while cursor >= start and totals.get(cursor.isoformat(), 0) >= goal:
+    while cursor >= start and met(cursor):
         streak += 1
         cursor -= timedelta(days=1)
     return streak
@@ -376,6 +438,8 @@ def progress(day: Optional[date] = None, now: Optional[datetime] = None) -> Dict
         "glasses": consumed // glass if glass else 0,
         "entries": entries,
         "streak": goal_streak(day),
+        "can_freeze": can_use_freeze(day),
+        "freezes_used": len(freeze_dates()),
         "history": daily_history(7, day),
         "settings": settings,
         "next_at": next_at,

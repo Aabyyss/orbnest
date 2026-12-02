@@ -312,6 +312,27 @@ with st.sidebar:
         if len(_hits) > 6:
             st.caption(f"+{len(_hits) - 6} more — refine the search to narrow it.")
 
+    # Quick capture: one sentence becomes a task, expense, drink or focus block.
+    with st.form("quick_capture_form", clear_on_submit=True):
+        _capture_text = st.text_input(
+            "Quick capture",
+            placeholder="⚡ Quick capture: spent 1,400 on groceries",
+            label_visibility="collapsed",
+            key="quick_capture_input",
+        )
+        _capture_go = st.form_submit_button("⚡ Capture", use_container_width=True)
+    if _capture_go and _capture_text.strip():
+        from services.quick_capture import commit, parse
+
+        try:
+            _result = commit(parse(_capture_text))
+        except ValueError as _capture_error:
+            st.caption(f"⚠️ {_capture_error}")
+        else:
+            st.session_state["quick_capture_flash"] = _result["message"]
+            st.rerun()
+    st.caption("spent 1,400 on groceries · task pay rent fri !urgent · water 300 · focus 45 math")
+
     st.markdown("<div class='sidebar-section-title'>NAVIGATION WORKSPACES</div>", unsafe_allow_html=True)
 
     # Bigger, bolder, modern navigation items (like YouTube & Instagram)
@@ -643,12 +664,17 @@ with st.sidebar:
     st.markdown(
         """
         <div style='margin-top: 24px; padding: 14px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); border-radius: 18px; font-size: 0.78rem; color: #7a6f63; text-align: center; box-shadow: 0 12px 26px -20px rgba(70,45,90,0.5);'>
-            <div style="font-weight: 850; color: #2d2418; font-size: 0.88rem;">Orbnest v1.3.0</div>
+            <div style="font-weight: 850; color: #2d2418; font-size: 0.88rem;">Orbnest v1.4.0</div>
             <div style="margin-top: 2px; color: #8063b5; font-weight: 650;">your cozy space to stay on track</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
+
+# 5b. Quick-capture confirmation, shown once after the sidebar rerun.
+_capture_flash = st.session_state.pop("quick_capture_flash", None)
+if _capture_flash:
+    st.toast(_capture_flash, icon="⚡")
 
 # 6. Hydration reminder (on every run, and every minute while the tab is open)
 _hydration_reminder_tick()

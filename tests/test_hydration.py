@@ -285,5 +285,49 @@ class TestNotification(TempDatabaseTest):
         self.assertIn("Health", categories)
 
 
+class TestPauseAndGraceDays(TempDatabaseTest):
+    def test_skip_today_pauses_until_tomorrow_morning(self):
+        from services import hydration_service as hydration
+
+        day = date(2026, 3, 2)
+        now = at(day, 10)
+        hydration.update_settings(quiet_hours=True, quiet_end=7, now=now)
+
+        until = hydration.skip_today(now)
+        self.assertEqual(until.date(), day + timedelta(days=1))
+        self.assertIsNone(hydration.pop_due_reminder(now))
+        self.assertIsNone(hydration.pop_due_reminder(at(day, 20)))
+        # The next morning the schedule is live again.
+        hydration.remind_now(at(day + timedelta(days=1), 9))
+        self.assertIsNotNone(hydration.pop_due_reminder(at(day + timedelta(days=1), 9)))
+
+    def test_a_grace_day_bridges_one_missed_day(self):
+        from services import hydration_service as hydration
+
+        restored = date(2026, 3, 1)
+        missed = date(2026, 3, 2)
+        today = date(2026, 3, 3)
+        hydration.log_water(2000, now=at(restored, 12))
+
+        self.assertEqual(hydration.goal_streak(today), 0)
+        self.assertTrue(hydration.can_use_freeze(today))
+
+        self.assertTrue(hydration.use_streak_freeze(today))
+        self.assertEqual(hydration.goal_streak(today), 2)
+        self.assertTrue(hydration.progress(day=today)["streak"] >= 2)
+
+        # One per week: a second grace day is refused.
+        self.assertFalse(hydration.can_use_freeze(today))
+        self.assertFalse(hydration.use_streak_freeze(today))
+
+    def test_no_grace_day_when_yesterday_was_met(self):
+        from services import hydration_service as hydration
+
+        day = date(2026, 3, 5)
+        hydration.log_water(2000, now=at(day - timedelta(days=1), 12))
+        self.assertFalse(hydration.can_use_freeze(day))
+        self.assertFalse(hydration.use_streak_freeze(day))
+
+
 if __name__ == "__main__":
     unittest.main()
