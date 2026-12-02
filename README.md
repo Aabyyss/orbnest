@@ -5,7 +5,7 @@
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/streamlit-1.35%2B-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![SQLite](https://img.shields.io/badge/storage-SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
-[![Tests](https://img.shields.io/badge/tests-136%20passing-2E7D5B)](#testing--ci)
+[![Tests](https://img.shields.io/badge/tests-168%20passing-2E7D5B)](#testing--ci)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/tests.yml)
 
 ![Orbnest executive dashboard](assets/screenshots/dashboard.jpg)
@@ -52,7 +52,7 @@ path, so nothing breaks without an API key or a network connection.
 | **Multi-account** | Each account has an isolated database, its own preferences and its own login. Two people can share one install without seeing each other's data. |
 | **Complete, not scattered** | Tasks, budgets, routines, documents, notes, focus sessions and study deadlines share one data model, so notifications and the daily briefing can reason across all of them. |
 | **Honest failure modes** | No API key, no problem: AI Nova falls back to a deterministic assistant. No SQLite FTS5, no problem: document search falls back to a keyword scorer. |
-| **Tested** | 136 unit, integration and view-rendering tests, run by GitHub Actions on every push. |
+| **Tested** | 168 unit, integration and view-rendering tests, run by GitHub Actions on every push. |
 
 ---
 
@@ -111,6 +111,52 @@ a reminder cadence — **every two hours by default**, with the option to change
   notification, undo for a misclick, and a clear-today action.
 - **Progress you can read.** Today's total, percentage of goal, glasses, streak of
   consecutive days at goal, and the last seven days at a glance.
+- **Skip today, or forgive a day.** "Skip today" silences the rest of the day
+  without turning reminders off; one grace day a week keeps a long streak alive
+  after a single missed day.
+
+### Desktop reminders (tray agent)
+
+A reminder that only fires while a browser tab is open is a reminder you will
+miss. `tools/tray_agent.py` runs beside the app and delivers the same reminders as
+native Windows toasts.
+
+```bash
+tray.bat                                         # or: python tools/tray_agent.py
+python tools/tray_agent.py --install-autostart   # start with Windows
+python tools/tray_agent.py --once --dry-run      # see what is due right now
+```
+
+- **One schedule, two front ends.** The agent and the open tab read the same
+  `hydration_next_reminder`; whichever fires first advances it, so you never get
+  the same reminder twice.
+- **Every account on the machine.** It walks `data/users/*.db` (using the auth
+  store for display names) and notifies with the account name attached.
+- **A daily task digest.** Once a day, after a configurable hour (default 08:00),
+  one toast lists overdue and due-today tasks. Set the hour in *Today →
+  🖥️ Desktop reminders*.
+- **Quiet hours are respected.** Nothing fires overnight, including the digest.
+- **No new runtime dependency.** Toasts are sent through the Windows Runtime from
+  PowerShell; the tray icon is drawn with `pystray` when it is installed and the
+  agent runs quietly in the background when it is not.
+- **Safe on old accounts.** A database that has not been opened since the hydration
+  release simply produces no water reminder until the app migrates it.
+
+### Quick capture
+
+One sidebar line becomes the right record, without opening a form:
+
+| You type | You get |
+|---|---|
+| `spent 1,400 on groceries` | Expense, auto-categorised as *Food & Dining* |
+| `income 5,000 salary` | Income in the *Salary* category |
+| `task pay rent fri !urgent` | Urgent task due Friday |
+| `water 300` / `water` | 300 ml, or one glass at your configured size |
+| `focus 45 math` | A 45-minute focus session on Maths |
+
+Parsing is deterministic — no AI provider, no network, the same sentence always
+produces the same record — and it understands `today`, `tomorrow`, weekday names,
+ISO dates, commas in amounts and `!`/`!!` for priority.
 
 ### Tasks, archiving and CSV import
 
@@ -170,10 +216,25 @@ prompt. Multi-turn history is stored per account. Supported engines:
 The multilingual voice agent (Urdu, Saraiki, Korean, English) records from the
 microphone, transcribes and answers with speech synthesis.
 
+### Reports, patterns and detection
+
+- **Monthly report** — a printable, self-contained HTML month-in-review: tasks,
+  focus, habit coverage, money, water and a per-day table. Download it, print to
+  PDF, keep it.
+- **Recurring detection** — repeated expenses with a steady weekly or monthly
+  cadence are offered as *"looks recurring"*; one click turns the pattern into a
+  real recurring bill that feeds the forecast.
+- **Patterns** — what a good day looks like *for you*: habit completion on focus
+  days, spending on deep-work days, focus on water-goal days, and your strongest
+  weekday. Suppressed until there is enough history, and worded as observation,
+  never causation.
+
 ### Works across every workspace
 
 - **Search everything** — one sidebar box searches tasks, notes, finance,
   documents, habits and flashcards, with buttons that jump straight to the hit.
+- **Quick capture** — a second sidebar box turns one sentence into a task,
+  expense, drink or focus session.
 - **Smart notifications** — overdue work, deadlines, habit gaps, budget breaches,
   study pace, recurring commitments and hydration, ranked by severity.
 - **Diagnostics** — a 🩺 System health & logs drawer reports schema version,
@@ -209,6 +270,10 @@ database/
 
 services/
   task_service.py          Tasks, metrics, archiving
+  quick_capture.py         One-line natural-language capture
+  reminder_engine.py       Headless reminder checks for the tray agent
+  insights_service.py      Cross-module patterns
+  recurring_detection.py   Spot repeated expenses, offer a bill
   expense_service.py       Ledger, budgets, currency, summaries
   habit_service.py         Habits, logs, streaks, heatmap
   document_service.py      PDF/TXT ingestion, chunking, FTS search, Q&A
@@ -240,7 +305,9 @@ ui/
                            documents, study, notes, assistant, voice
 
 tests/                     Unit, integration and view-rendering suites
+tools/tray_agent.py        Desktop reminder daemon (toasts + tray icon)
 tools/reset_password.py    Local password recovery
+tray.bat                   Starts the reminder agent
 .github/workflows/tests.yml  ruff + full test suite on every push
 ```
 
@@ -327,16 +394,18 @@ is applied by the dashboard, briefing, notifications, budgets and Finance page.
 ## Testing and CI
 
 ```bash
-python -m unittest discover -s tests -p "test_*.py"    # 136 tests
+python -m unittest discover -s tests -p "test_*.py"    # 168 tests
 pip install ruff && ruff check .                       # correctness lint
 ```
 
 Suites cover core services, auth and session flows, study logic, notes, voice and
 action parsing, the follow-up batch (archiving, SM-2, forecast, CSV import, search,
-diagnostics), hydration reminders, and a smoke test that renders **all nine
-workspaces** for a seeded account — the test that caught two views that could never
-render. Every test runs against a throwaway database in a temp directory, so real
-accounts are never touched.
+diagnostics), hydration reminders and their quiet hours, the tray reminder engine
+(per-account scheduling, the daily digest, unmigrated databases), quick capture,
+recurring detection, the monthly report, pattern insights, and a smoke test that
+renders **all nine workspaces** for a seeded account — the test that caught two
+views that could never render. Every test runs against a throwaway database in a
+temp directory, so real accounts are never touched.
 
 `tests.yml` runs ruff and the full suite on every push and pull request.
 
@@ -360,6 +429,21 @@ accounts are never touched.
 ---
 
 ## Changelog
+
+### v1.4.0 — reminders that reach you
+
+- **Desktop tray agent** (`tools/tray_agent.py`, `tray.bat`, schema-free): Windows
+  toasts for hydration and a once-a-day task digest, every account on the machine,
+  quiet hours respected, optional tray icon and Windows autostart.
+- **Quick capture**: one sidebar line becomes a task, expense, income, drink or
+  focus session, parsed deterministically with no AI provider.
+- **"Skip today"** for hydration plus one **grace day a week** so a single missed
+  day does not reset a long streak.
+- **Monthly report**: a printable, self-contained HTML month-in-review.
+- **Recurring detection**: repeated expenses are offered as bills and become
+  recurring rules in one click.
+- **Patterns**: cross-module observations (focus vs habits, focus vs spending,
+  water vs focus, strongest weekday) that stay silent until the data supports them.
 
 ### v1.3.0 — hydration, review and mobile
 
@@ -395,16 +479,17 @@ accounts are never touched.
 Shortlisted next steps, roughly in build order (see the discussion in the project
 notes for the reasoning):
 
-1. **OS-level reminders** — an optional tray agent so hydration and deadlines
-   notify even when the tab is closed.
-2. **Natural-language quick capture** — "spent 1,400 on groceries" parsed into a
-   transaction from the search box.
-3. **Monthly report** — the weekly review extended to a PDF/HTML month-in-review.
-4. **Bank CSV profiles** — saved column mappings per bank so imports need no edits.
-5. **Shared spaces** — optional household budgets with per-member attribution.
-6. **Encrypted backups** — passphrase-protected archives for cloud storage.
-7. **Keyboard-first navigation** — command palette and shortcuts.
-8. **Mobile install (PWA)** — offline shell and home-screen icon for the same app.
+1. **Bank CSV profiles** — saved column mappings per bank so imports need no edits.
+2. **Encrypted backups** — protect the account archive before it leaves the machine.
+3. **Shared spaces** — optional household budgets with per-member attribution.
+4. **Keyboard-first navigation** — command palette and shortcuts (Streamlit limits
+   global key capture, so this needs a custom component).
+5. **Voice quick capture** — route the existing multilingual transcription into the
+   quick-capture parser.
+6. **Mobile install (PWA)** — offline shell and home-screen icon for the same app.
+7. **Calendar two-way sync** — read events back, not just export `.ics`.
+8. **Per-reminder schedules** — exact times ("08:00, 13:00, 18:00") alongside the
+   interval, and per-weekday rules for the task digest.
 
 ---
 
