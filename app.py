@@ -172,6 +172,32 @@ if not st.session_state.get("recurring_checked"):
         log_exception("recurring materialise", _recurring_exc)
     st.session_state["recurring_checked"] = True
 
+
+def _hydration_reminder_tick() -> None:
+    """
+    Shows the hydration reminder once its interval has elapsed.
+
+    Runs on every rerun and — wrapped in ``st.fragment`` below — once a minute
+    while a tab is open, so the default two-hour cadence fires without the user
+    clicking anything. ``pop_due_reminder`` advances the schedule, so one
+    reminder is never shown twice.
+    """
+    try:
+        from services.hydration_service import pop_due_reminder
+
+        reminder = pop_due_reminder()
+    except Exception as _hydration_exc:
+        from services.diagnostics import log_exception
+
+        log_exception("hydration reminder", _hydration_exc)
+        return
+    if reminder:
+        st.toast(f"💧 {reminder['message']}", icon="💧")
+
+
+if hasattr(st, "fragment"):
+    _hydration_reminder_tick = st.fragment(run_every="60s")(_hydration_reminder_tick)
+
 # 3. Navigation Configuration
 NAV_OPTIONS = [
     "⚡ Executive Dashboard",
@@ -617,14 +643,17 @@ with st.sidebar:
     st.markdown(
         """
         <div style='margin-top: 24px; padding: 14px; background: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.85); border-radius: 18px; font-size: 0.78rem; color: #7a6f63; text-align: center; box-shadow: 0 12px 26px -20px rgba(70,45,90,0.5);'>
-            <div style="font-weight: 850; color: #2d2418; font-size: 0.88rem;">Orbnest v1.2.0</div>
+            <div style="font-weight: 850; color: #2d2418; font-size: 0.88rem;">Orbnest v1.3.0</div>
             <div style="margin-top: 2px; color: #8063b5; font-weight: 650;">your cozy space to stay on track</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-# 6. View Routing
+# 6. Hydration reminder (on every run, and every minute while the tab is open)
+_hydration_reminder_tick()
+
+# 7. View Routing
 active_view = st.session_state.get("selected_view", NAV_OPTIONS[0])
 
 if active_view == "📅 Today":

@@ -20,7 +20,7 @@ from typing import Callable, Dict
 
 from datetime import datetime
 
-LATEST_VERSION = 3
+LATEST_VERSION = 4
 
 
 def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
@@ -142,10 +142,27 @@ def _migration_003_review_archive_search(conn: sqlite3.Connection) -> None:
         pass
 
 
+def _migration_004_hydration(conn: sqlite3.Connection) -> None:
+    """Water log behind the hydration reminders."""
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS hydration_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            amount_ml INTEGER NOT NULL CHECK(amount_ml > 0),
+            logged_at TEXT NOT NULL,
+            date TEXT NOT NULL -- ISO-8601 YYYY-MM-DD, for cheap daily totals
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_hydration_logs_date ON hydration_logs(date);
+        """
+    )
+
+
 MIGRATIONS: Dict[int, Callable[[sqlite3.Connection], None]] = {
     1: _migration_001_baseline,
     2: _migration_002_recurring_and_preferences,
     3: _migration_003_review_archive_search,
+    4: _migration_004_hydration,
 }
 
 

@@ -212,6 +212,225 @@ def _render_weekly_review() -> None:
         )
 
 
+def _render_hydration() -> None:
+    """Water log, goal progress and every reminder option in one place."""
+    from services import hydration_service as hydration
+
+    st.markdown("#### 💧 Hydration")
+    try:
+        state = hydration.progress()
+    except Exception:
+        st.caption("Hydration tracking is unavailable for this account.")
+        return
+
+    settings = state["settings"]
+    glass_ml = settings["glass_ml"]
+
+    h1, h2, h3, h4 = st.columns(4)
+    with h1:
+        render_metric_card(
+            "Water today",
+            hydration.format_ml(state["total_ml"]),
+            subtext=f"{state['percent']}% of goal",
+            color="sky",
+        )
+    with h2:
+        render_metric_card(
+            "Daily goal",
+            hydration.format_ml(state["goal_ml"]),
+            subtext="Goal reached" if state["goal_met"] else f"{state['remaining_ml']} ml to go",
+            color="emerald" if state["goal_met"] else "amber",
+        )
+    with h3:
+        render_metric_card(
+            "Streak",
+            f"{state['streak']}d",
+            subtext="Days at goal",
+            color="violet" if state["streak"] else "sky",
+        )
+    with h4:
+        if not settings["enabled"]:
+            subtext = "Reminders paused"
+        elif state["quiet_now"]:
+            subtext = "Quiet hours"
+        else:
+            subtext = f"Every {settings['interval_minutes']} min"
+        render_metric_card(
+            "Next reminder",
+            hydration.next_reminder_label(),
+            subtext=subtext,
+            color="emerald" if settings["enabled"] else "rose",
+        )
+
+    st.progress(min(state["percent"], 100) / 100)
+    if state["entries"]:
+        last = state["entries"][-1]
+        st.caption(
+            f"Last drink at {last['time']} ({last['amount_ml']} ml) · "
+            f"{state['glasses']} glass(es) today · {state['remaining_ml']} ml remaining"
+        )
+    else:
+        st.caption("Nothing logged yet today — the first glass starts the streak.")
+
+    a1, a2, a3 = st.columns(3)
+    with a1:
+        if st.button(
+            f"💧 Log {hydration.format_ml(glass_ml)}",
+            key="hydration_log_glass",
+            use_container_width=True,
+            type="primary",
+        ):
+            updated = hydration.log_water()
+            if updated["goal_met"]:
+                st.toast("Daily hydration goal reached. Well done!", icon="💧")
+            else:
+                st.toast(f"Logged {glass_ml} ml — {updated['remaining_ml']} ml to go.", icon="💧")
+            st.rerun()
+    with a2:
+        half_ml = max(glass_ml // 2, hydration.MIN_GLASS_ML)
+        if st.button(
+            f"🥛 Log {half_ml} ml",
+            key="hydration_log_half",
+            use_container_width=True,
+        ):
+            updated = hydration.log_water(half_ml)
+            st.toast(f"Logged {half_ml} ml — {updated['remaining_ml']} ml to go.", icon="🥛")
+            st.rerun()
+    with a3:
+        if st.button(
+            "↩️ Undo last",
+            key="hydration_undo",
+            use_container_width=True,
+            disabled=not state["entries"],
+        ):
+            if hydration.undo_last_log():
+                st.toast("Last drink removed.", icon="↩️")
+            st.rerun()
+
+    b1, b2, b3 = st.columns(3)
+    with b1:
+        snooze_minutes = st.selectbox(
+            "Snooze for",
+            hydration.SNOOZE_CHOICES,
+            index=1,
+            format_func=lambda minutes: f"Snooze {minutes} min",
+            key="hydration_snooze_choice",
+        )
+    with b2:
+        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        if st.button("😴 Snooze", key="hydration_snooze", use_container_width=True):
+            hydration.snooze(int(snooze_minutes))
+            st.toast(f"Next reminder pushed back {snooze_minutes} minutes.", icon="😴")
+            st.rerun()
+    with b3:
+        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        if st.button("🔔 Test reminder", key="hydration_test", use_container_width=True):
+            st.toast(
+                f"Time for water — {state['total_ml']} of {state['goal_ml']} ml today "
+                f"({state['remaining_ml']} ml to go).",
+                icon="💧",
+            )
+
+    with st.expander("⚙️ Reminder options", expanded=False):
+        interval_presets = sorted(hydration.INTERVAL_CHOICES)
+        current_interval = settings["interval_minutes"]
+        interval_options = interval_presets + ["Custom"]
+        interval_index = (
+            interval_presets.index(current_interval)
+            if current_interval in interval_presets
+            else len(interval_options) - 1
+        )
+        glass_options = sorted(set(hydration.GLASS_CHOICES + [settings["glass_ml"]]))
+        goal_options = sorted(set(hydration.GOAL_CHOICES + [settings["goal_ml"]]))
+
+        with st.form("hydration_options_form"):
+            enabled = st.toggle(
+                "Remind me to drink water",
+                value=settings["enabled"],
+                key="hydration_enabled_toggle",
+            )
+            interval_choice = st.selectbox(
+                "How often?",
+                interval_options,
+                index=interval_index,
+                format_func=lambda value: hydration.INTERVAL_CHOICES.get(
+                    value, f"Custom ({current_interval} min)"
+                )
+                if value != "Custom"
+                else "Custom…",
+                key="hydration_interval_choice",
+            )
+            custom_minutes = st.number_input(
+                "Custom interval (minutes, used with Custom…)",
+                min_value=hydration.MIN_INTERVAL_MINUTES,
+                max_value=hydration.MAX_INTERVAL_MINUTES,
+                value=int(current_interval),
+                step=15,
+                key="hydration_custom_minutes",
+            )
+            glass_choice = st.selectbox(
+                "Glass size (ml)",
+                glass_options,
+                index=glass_options.index(settings["glass_ml"]),
+                key="hydration_glass_choice",
+            )
+            goal_choice = st.selectbox(
+                "Daily goal (ml)",
+                goal_options,
+                index=goal_options.index(settings["goal_ml"]),
+                key="hydration_goal_choice",
+            )
+            quiet_enabled = st.toggle(
+                "Quiet hours (no reminders overnight)",
+                value=settings["quiet_hours"],
+                key="hydration_quiet_toggle",
+            )
+            q1, q2 = st.columns(2)
+            with q1:
+                quiet_start = st.selectbox(
+                    "Quiet from",
+                    list(range(24)),
+                    index=settings["quiet_start"],
+                    format_func=lambda hour: f"{hour:02d}:00",
+                    key="hydration_quiet_start_choice",
+                )
+            with q2:
+                quiet_end = st.selectbox(
+                    "Quiet until",
+                    list(range(24)),
+                    index=settings["quiet_end"],
+                    format_func=lambda hour: f"{hour:02d}:00",
+                    key="hydration_quiet_end_choice",
+                )
+
+            if st.form_submit_button("Save hydration options", type="primary", use_container_width=True):
+                chosen_interval = (
+                    int(custom_minutes) if interval_choice == "Custom" else int(interval_choice)
+                )
+                try:
+                    hydration.update_settings(
+                        enabled=enabled,
+                        interval_minutes=chosen_interval,
+                        goal_ml=int(goal_choice),
+                        glass_ml=int(glass_choice),
+                        quiet_hours=quiet_enabled,
+                        quiet_start=int(quiet_start),
+                        quiet_end=int(quiet_end),
+                    )
+                except ValueError as exc:
+                    st.error(str(exc))
+                else:
+                    st.toast("Hydration options saved.", icon="⚙️")
+                    st.rerun()
+
+        week = " · ".join(f"{row['label']} {hydration.format_ml(row['total_ml'])}" for row in state["history"])
+        st.caption(f"Last 7 days · {week}")
+        if st.button("🧹 Clear today's log", key="hydration_reset", use_container_width=True):
+            removed = hydration.reset_day()
+            st.toast(f"Cleared {removed} entr{'y' if removed == 1 else 'ies'} from today.", icon="🧹")
+            st.rerun()
+
+
 def render_today_view() -> None:
     """Renders the Today agenda, recurring commitments and calendar export."""
     today = date.today()
@@ -279,6 +498,8 @@ def render_today_view() -> None:
                 f"{alert['percentage']}% used this month.</div></div>",
                 unsafe_allow_html=True,
             )
+
+    _render_hydration()
 
     st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
 

@@ -228,6 +228,16 @@ def get_active_notifications() -> List[Dict[str, Any]]:
     except Exception:
         pass
 
+    # 4d. Hydration — the same reminder the Today page shows and toasts
+    try:
+        from services.hydration_service import notification as hydration_notification
+
+        hydration_note = hydration_notification()
+        if hydration_note:
+            notifications.append(hydration_note)
+    except Exception:
+        pass
+
     return notifications
 
 
